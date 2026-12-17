@@ -362,7 +362,7 @@ export function ArticleForm({ initialData, categories }: ArticleFormProps) {
             className="rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
           />
           <p className="text-[10px] text-slate-500 mt-1">
-            Nếu đặt lịch, bài viết sẽ tự động chuyển sang trạng thái PUBLISHED khi đến thời điểm này.
+            Bài viết được tự động xuất bản ở lượt kiểm tra hằng ngày đầu tiên sau thời điểm này (khoảng 7:00–8:00 sáng giờ Việt Nam), với ngày đăng là thời điểm đã hẹn. Cần đăng sớm hơn thì bấm &quot;Xử lý xuất bản ngay&quot; ở Dashboard khi bài đã đến hạn.
           </p>
         </div>
 

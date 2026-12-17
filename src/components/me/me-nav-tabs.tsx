@@ -9,6 +9,7 @@ import {
   History,
   Heart,
   Bookmark,
+  ShieldCheck,
 } from 'lucide-react';
 
 const tabs = [
@@ -40,6 +41,12 @@ const tabs = [
     href: '/word-bank',
     label: 'Sổ từ vựng',
     icon: Bookmark,
+    exact: false,
+  },
+  {
+    href: '/me/security',
+    label: 'Bảo mật',
+    icon: ShieldCheck,
     exact: false,
   },
 ];

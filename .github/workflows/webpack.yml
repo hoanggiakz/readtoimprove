@@ -50,10 +50,19 @@ jobs:
           echo "WARNING: DATABASE_URL secret is not set, skipping prisma migrate deploy."
         fi
 
+    # The CI build is never deployed (Vercel builds its own) and AUTH_SECRET is
+    # read at runtime, not inlined into the bundle, so a throwaway random value
+    # per run is enough. Never commit a fixed secret here: production rejects
+    # any value published in this repository.
+    - name: Generate ephemeral AUTH_SECRET
+      run: |
+        secret="$(openssl rand -hex 32)"
+        echo "::add-mask::$secret"
+        echo "AUTH_SECRET=$secret" >> "$GITHUB_ENV"
+
     - name: Build Next.js application
       env:
         DATABASE_URL: ${{ secrets.DATABASE_URL }}
         DIRECT_URL: ${{ secrets.DIRECT_URL || secrets.DATABASE_URL }}
         NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'http://localhost:3000' }}
-        AUTH_SECRET: ${{ secrets.AUTH_SECRET || 'f4c6e9a8b1d2c3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8' }}
       run: npm run build

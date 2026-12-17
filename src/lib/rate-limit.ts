@@ -34,37 +34,54 @@ export function resetMemoryRateLimit(key: string): void {
   memoryStore.delete(key);
 }
 
-let upstashLimiter: Ratelimit | null = null;
+let upstashRedis: Redis | null = null;
 
 if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
   try {
-    const redis = new Redis({
+    upstashRedis = new Redis({
       url: process.env.UPSTASH_REDIS_REST_URL,
       token: process.env.UPSTASH_REDIS_REST_TOKEN,
-    });
-    upstashLimiter = new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(30, '1 m'),
-      analytics: true,
-      prefix: 'rl:vocab',
     });
   } catch (err) {
     console.warn('Failed to initialize Upstash Redis rate limiter, using memory fallback:', err);
   }
 }
 
+// One limiter per distinct (limit, window), so each caller's arguments are
+// honoured in production too (a single shared limiter used to force 30/min).
+const upstashLimiters = new Map<string, Ratelimit>();
+
+function getUpstashLimiter(limit: number, windowSeconds: number): Ratelimit | null {
+  if (!upstashRedis) return null;
+  const cacheKey = `${limit}:${windowSeconds}`;
+  let limiter = upstashLimiters.get(cacheKey);
+  if (!limiter) {
+    limiter = new Ratelimit({
+      redis: upstashRedis,
+      limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
+      analytics: true,
+      prefix: 'rl:vocab',
+    });
+    upstashLimiters.set(cacheKey, limiter);
+  }
+  return limiter;
+}
+
 /**
- * Rate limits actions to configurable requests per minute (default: 30).
+ * Allows `limit` requests per `key` within a sliding window of
+ * `windowSeconds` (default: 30 requests per 60 seconds).
  */
 export async function rateLimit(
   key: string,
-  limit: number = 30
+  limit: number = 30,
+  windowSeconds: number = 60
 ): Promise<{
   success: boolean;
   limit: number;
   remaining: number;
   reset: number;
 }> {
+  const upstashLimiter = getUpstashLimiter(limit, windowSeconds);
   if (upstashLimiter) {
     try {
       const result = await upstashLimiter.limit(key);
@@ -76,9 +93,9 @@ export async function rateLimit(
       };
     } catch (err) {
       console.warn('Upstash rate limit request failed, falling back to memory:', err);
-      return memoryRateLimit(key, limit, 60 * 1000);
+      return memoryRateLimit(key, limit, windowSeconds * 1000);
     }
   }
 
-  return memoryRateLimit(key, limit, 60 * 1000);
+  return memoryRateLimit(key, limit, windowSeconds * 1000);
 }

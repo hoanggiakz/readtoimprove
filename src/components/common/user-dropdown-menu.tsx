@@ -10,6 +10,7 @@ import {
   TrendingUp,
   LayoutDashboard,
   ChevronDown,
+  ShieldCheck,
 } from 'lucide-react';
 import { logoutAction } from '@/lib/actions/auth';
 
@@ -153,6 +154,16 @@ export function UserDropdownMenu({ user }: UserDropdownMenuProps) {
             >
               <Bookmark className="h-4 w-4 text-amber-500" />
               <span>Sổ từ vựng</span>
+            </Link>
+
+            <Link
+              href="/me/security"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              role="menuitem"
+            >
+              <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+              <span>Bảo mật & mật khẩu</span>
             </Link>
           </div>
 
