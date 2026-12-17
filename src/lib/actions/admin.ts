@@ -285,7 +285,7 @@ export async function setArticleStatusAction(
 
   // A schedule only applies to DRAFT/PENDING_REVIEW articles that have not
   // gone live yet. Clear it when an article is published/archived, or brought
-  // back from those states, so the hourly cron never re-publishes a reworked
+  // back from those states, so the daily cron never re-publishes a reworked
   // draft using a stale past scheduledAt.
   const liveOrRetired: ArticleStatus[] = [ArticleStatus.PUBLISHED, ArticleStatus.ARCHIVED];
   const clearSchedule =
