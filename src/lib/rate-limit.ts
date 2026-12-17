@@ -34,23 +34,36 @@ export function resetMemoryRateLimit(key: string): void {
   memoryStore.delete(key);
 }
 
-let upstashLimiter: Ratelimit | null = null;
+let upstashRedis: Redis | null = null;
 
 if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
   try {
-    const redis = new Redis({
+    upstashRedis = new Redis({
       url: process.env.UPSTASH_REDIS_REST_URL,
       token: process.env.UPSTASH_REDIS_REST_TOKEN,
-    });
-    upstashLimiter = new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(30, '1 m'),
-      analytics: true,
-      prefix: 'rl:vocab',
     });
   } catch (err) {
     console.warn('Failed to initialize Upstash Redis rate limiter, using memory fallback:', err);
   }
+}
+
+// One limiter per distinct limit, so each caller's `limit` argument is honoured
+// in production too (a single shared limiter used to force 30/min on everyone).
+const upstashLimiters = new Map<number, Ratelimit>();
+
+function getUpstashLimiter(limit: number): Ratelimit | null {
+  if (!upstashRedis) return null;
+  let limiter = upstashLimiters.get(limit);
+  if (!limiter) {
+    limiter = new Ratelimit({
+      redis: upstashRedis,
+      limiter: Ratelimit.slidingWindow(limit, '1 m'),
+      analytics: true,
+      prefix: 'rl:vocab',
+    });
+    upstashLimiters.set(limit, limiter);
+  }
+  return limiter;
 }
 
 /**
@@ -65,6 +78,7 @@ export async function rateLimit(
   remaining: number;
   reset: number;
 }> {
+  const upstashLimiter = getUpstashLimiter(limit);
   if (upstashLimiter) {
     try {
       const result = await upstashLimiter.limit(key);
