@@ -57,7 +57,7 @@ The platform demonstrates robust defense-in-depth characteristics:
 ### 4. A04:2021 — Insecure Design
 - **Risk Evaluation:** Medium
 - **Architectural Controls:**
-  - **Rate Limiting Architecture:** High-risk actions are guarded by sliding-window rate limiters (`src/lib/rate-limit.ts`): login 50/15 min per IP, 5/15 min per IP + email and 20/15 min per email; password change 5/min per user; vocabulary save 30/min. Registration (`registerAction`) is **not** rate limited yet.
+  - **Rate Limiting Architecture:** High-risk actions are guarded by sliding-window rate limiters (`src/lib/rate-limit.ts`): login 50/15 min per IP, 5/15 min per IP + email and 20/15 min per email; registration 20/hour per IP (every submission counts, including taken emails); password change 5/min per user; vocabulary save 30/min.
   - **Monotonic Reading Progress:** `recordReadingProgressAction` enforces `Math.max(existingPercentage, incomingPercentage)` (ADR-013), preventing an attacker from rolling back completed reading state or corrupting user stats.
   - **Strict Open Redirect Neutralizer:** `sanitizeReturnUrl` (ADR-015) uses strict relative path filtering to neutralize protocol-relative, backslash, control character, and external domain redirection exploits.
 - **Audit Finding:** **PASS (IMMUNE)**.

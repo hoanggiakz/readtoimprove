@@ -119,10 +119,32 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
   };
 }
 
+const REGISTER_WINDOW_SECONDS = 60 * 60;
+/**
+ * Per client IP. Every submission counts (including invalid input and taken
+ * emails, since "email already registered" can be used to probe accounts).
+ * A whole class signing up from one school IP may need this raised.
+ */
+const REGISTER_LIMIT_PER_IP = 20;
+
+const REGISTER_RATE_LIMITED_MESSAGE =
+  "Bạn đã gửi quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau ít phút.";
+
 /**
  * Server Action: Registers a new learner account with role USER and logs them in.
  */
 export async function registerAction(formData: FormData): Promise<ActionResult> {
+  const clientIp = await getClientIp();
+  const ipLimit = await rateLimit(
+    `register:ip:${clientIp}`,
+    REGISTER_LIMIT_PER_IP,
+    REGISTER_WINDOW_SECONDS
+  );
+  if (!ipLimit.success) {
+    console.warn(`[auth] Registration rate limited for ${maskIpAddress(clientIp)}`);
+    return { success: false, message: REGISTER_RATE_LIMITED_MESSAGE };
+  }
+
   const rawData = {
     name: formData.get("name"),
     email: formData.get("email"),
