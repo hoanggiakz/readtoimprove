@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { rateLimit, resetMemoryRateLimit } from "@/lib/rate-limit";
 
 describe("rate-limit In-Memory Sliding Window Suite", () => {
@@ -55,5 +55,25 @@ describe("rate-limit In-Memory Sliding Window Suite", () => {
 
     const otherKeyResult = await rateLimit("test-key-2", 2);
     expect(otherKeyResult.success).toBe(true);
+  });
+
+  it("TC-BUS-RL-06: honours a custom window length", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-17T10:00:00Z"));
+      for (let i = 0; i < 2; i++) {
+        await rateLimit("test-key-1", 2, 15 * 60);
+      }
+      expect((await rateLimit("test-key-1", 2, 15 * 60)).success).toBe(false);
+
+      // Still blocked after 1 minute: the window is 15 minutes, not the default 60s.
+      vi.setSystemTime(new Date("2026-12-17T10:01:30Z"));
+      expect((await rateLimit("test-key-1", 2, 15 * 60)).success).toBe(false);
+
+      vi.setSystemTime(new Date("2026-12-17T10:15:01Z"));
+      expect((await rateLimit("test-key-1", 2, 15 * 60)).success).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -5,8 +5,9 @@ import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { changePasswordSchema, loginSchema, registerSchema } from "@/validations/auth";
 import { auth, signSessionToken, setSessionCookie, clearSessionCookie } from "@/lib/auth";
+import { headers } from "next/headers";
 import { rateLimit } from "@/lib/rate-limit";
-import { logAudit } from "@/lib/security";
+import { logAudit, maskEmail, maskIpAddress } from "@/lib/security";
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -15,10 +16,42 @@ export interface ActionResult<T = unknown> {
   data?: T;
 }
 
+const LOGIN_WINDOW_SECONDS = 15 * 60;
+/** Per client IP: generous, since a classroom or office may share one IP. */
+const LOGIN_LIMIT_PER_IP = 50;
+/** Per IP + email: the main guard against one client guessing a password. */
+const LOGIN_LIMIT_PER_IP_AND_EMAIL = 5;
+/** Per email from any IP: slows distributed guessing against one account. */
+const LOGIN_LIMIT_PER_EMAIL = 20;
+
+const LOGIN_RATE_LIMITED_MESSAGE =
+  "Bạn đã đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút.";
+
+async function getClientIp(): Promise<string> {
+  const h = await headers();
+  return (
+    h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    h.get("x-real-ip")?.trim() ||
+    "unknown"
+  );
+}
+
 /**
  * Server Action: Authenticates a user, verifies password, and sets session cookie.
+ *
+ * Every attempt is rate limited (per IP, per IP + email, per email) before the
+ * user is looked up, so a blocked response looks the same whether or not the
+ * email exists.
  */
 export async function loginAction(formData: FormData): Promise<ActionResult> {
+  const clientIp = await getClientIp();
+
+  const ipLimit = await rateLimit(`login:ip:${clientIp}`, LOGIN_LIMIT_PER_IP, LOGIN_WINDOW_SECONDS);
+  if (!ipLimit.success) {
+    console.warn(`[auth] Login rate limited (ip) for ${maskIpAddress(clientIp)}`);
+    return { success: false, message: LOGIN_RATE_LIMITED_MESSAGE };
+  }
+
   const rawData = {
     email: formData.get("email"),
     password: formData.get("password"),
@@ -34,6 +67,23 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
   }
 
   const { email, password } = validation.data;
+
+  const emailKey = email.toLowerCase();
+  const pairLimit = await rateLimit(
+    `login:ip-email:${clientIp}:${emailKey}`,
+    LOGIN_LIMIT_PER_IP_AND_EMAIL,
+    LOGIN_WINDOW_SECONDS
+  );
+  const emailLimit = pairLimit.success
+    ? await rateLimit(`login:email:${emailKey}`, LOGIN_LIMIT_PER_EMAIL, LOGIN_WINDOW_SECONDS)
+    : null;
+  if (!pairLimit.success || !emailLimit?.success) {
+    const scope = pairLimit.success ? "email" : "ip-email";
+    console.warn(
+      `[auth] Login rate limited (${scope}) for ${maskEmail(emailKey)} from ${maskIpAddress(clientIp)}`
+    );
+    return { success: false, message: LOGIN_RATE_LIMITED_MESSAGE };
+  }
 
   const user = await prisma.user.findUnique({
     where: { email },

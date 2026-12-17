@@ -64,7 +64,7 @@ graph LR
 3. Block attacker IP addresses at the edge proxy (Cloudflare / Vercel Firewall).
 
 #### Scenario B: Distributed Brute-Force / DoS Attack
-1. Tighten rate limiting parameters in `src/lib/rate-limit.ts` (e.g., lower login attempts to 3 per 30 minutes).
+1. Tighten the login limits (`LOGIN_*` constants in `src/lib/actions/auth.ts`, e.g. lower `LOGIN_LIMIT_PER_EMAIL` or lengthen `LOGIN_WINDOW_SECONDS`) and redeploy. Limits are only shared across serverless instances when Upstash Redis is configured; without it each instance counts separately.
 2. Enable Cloudflare / Vercel "Under Attack Mode" to enforce JavaScript challenges on suspicious traffic.
 
 ---

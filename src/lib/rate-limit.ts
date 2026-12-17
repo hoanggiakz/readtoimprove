@@ -47,38 +47,41 @@ if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) 
   }
 }
 
-// One limiter per distinct limit, so each caller's `limit` argument is honoured
-// in production too (a single shared limiter used to force 30/min on everyone).
-const upstashLimiters = new Map<number, Ratelimit>();
+// One limiter per distinct (limit, window), so each caller's arguments are
+// honoured in production too (a single shared limiter used to force 30/min).
+const upstashLimiters = new Map<string, Ratelimit>();
 
-function getUpstashLimiter(limit: number): Ratelimit | null {
+function getUpstashLimiter(limit: number, windowSeconds: number): Ratelimit | null {
   if (!upstashRedis) return null;
-  let limiter = upstashLimiters.get(limit);
+  const cacheKey = `${limit}:${windowSeconds}`;
+  let limiter = upstashLimiters.get(cacheKey);
   if (!limiter) {
     limiter = new Ratelimit({
       redis: upstashRedis,
-      limiter: Ratelimit.slidingWindow(limit, '1 m'),
+      limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
       analytics: true,
       prefix: 'rl:vocab',
     });
-    upstashLimiters.set(limit, limiter);
+    upstashLimiters.set(cacheKey, limiter);
   }
   return limiter;
 }
 
 /**
- * Rate limits actions to configurable requests per minute (default: 30).
+ * Allows `limit` requests per `key` within a sliding window of
+ * `windowSeconds` (default: 30 requests per 60 seconds).
  */
 export async function rateLimit(
   key: string,
-  limit: number = 30
+  limit: number = 30,
+  windowSeconds: number = 60
 ): Promise<{
   success: boolean;
   limit: number;
   remaining: number;
   reset: number;
 }> {
-  const upstashLimiter = getUpstashLimiter(limit);
+  const upstashLimiter = getUpstashLimiter(limit, windowSeconds);
   if (upstashLimiter) {
     try {
       const result = await upstashLimiter.limit(key);
@@ -90,9 +93,9 @@ export async function rateLimit(
       };
     } catch (err) {
       console.warn('Upstash rate limit request failed, falling back to memory:', err);
-      return memoryRateLimit(key, limit, 60 * 1000);
+      return memoryRateLimit(key, limit, windowSeconds * 1000);
     }
   }
 
-  return memoryRateLimit(key, limit, 60 * 1000);
+  return memoryRateLimit(key, limit, windowSeconds * 1000);
 }

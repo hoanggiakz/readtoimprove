@@ -57,7 +57,7 @@ The platform demonstrates robust defense-in-depth characteristics:
 ### 4. A04:2021 — Insecure Design
 - **Risk Evaluation:** Medium
 - **Architectural Controls:**
-  - **Rate Limiting Architecture:** High-risk endpoints are guarded by sliding-window rate limiters (login: 5 attempts/15 min; registration: 3 attempts/hour; vocabulary save: 30 req/min).
+  - **Rate Limiting Architecture:** High-risk actions are guarded by sliding-window rate limiters (`src/lib/rate-limit.ts`): login 50/15 min per IP, 5/15 min per IP + email and 20/15 min per email; password change 5/min per user; vocabulary save 30/min. Registration (`registerAction`) is **not** rate limited yet.
   - **Monotonic Reading Progress:** `recordReadingProgressAction` enforces `Math.max(existingPercentage, incomingPercentage)` (ADR-013), preventing an attacker from rolling back completed reading state or corrupting user stats.
   - **Strict Open Redirect Neutralizer:** `sanitizeReturnUrl` (ADR-015) uses strict relative path filtering to neutralize protocol-relative, backslash, control character, and external domain redirection exploits.
 - **Audit Finding:** **PASS (IMMUNE)**.
@@ -97,7 +97,7 @@ The platform demonstrates robust defense-in-depth characteristics:
 ### 7. A07:2021 — Identification and Authentication Failures
 - **Risk Evaluation:** High
 - **Architectural Controls:**
-  - **Brute-Force Defense:** Sliding-window rate limit store throttles failed login attempts per IP.
+  - **Brute-Force Defense:** `loginAction` checks three sliding-window limits (per IP, per IP + email, per email; 15-minute window) before looking up the user, so a blocked response is identical for existing and unknown emails. Successful attempts count too. Blocked attempts are logged with masked email and IP.
   - **Session Invalidation:** Logout completely destroys the session cookie (`maxAge: 0`, epoch expiry) and clears client authentication state.
   - **Password Strength:** Passwords validated with Zod requiring $\ge 8$ characters.
   - **MFA Evaluation:** TOTP-based Multi-Factor Authentication evaluated for administrator accounts (RFC 6238). Technical design prepared; code implementation scheduled for Phase 13.
