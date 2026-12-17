@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { AuthSecretError, resolveAuthSecret } from "@/lib/auth-secret";
 
 export const SESSION_COOKIE_NAME = "readtoimprove_session";
 const SESSION_DURATION_SECONDS = 7 * 24 * 60 * 60; // 7 days
@@ -26,8 +27,7 @@ interface JWTPayload {
 }
 
 function getSecretKey(): Uint8Array {
-  const secret = process.env.AUTH_SECRET || "default-insecure-secret-minimum-32-chars-key-2026!";
-  return new TextEncoder().encode(secret);
+  return new TextEncoder().encode(resolveAuthSecret());
 }
 
 /**
@@ -51,8 +51,10 @@ export async function signSessionToken(payload: SessionUser): Promise<string> {
  * Verifies and decodes a cryptographic JWT session token.
  */
 export async function verifySessionToken(token: string): Promise<JWTPayload | null> {
+  // Resolved outside the try so a misconfigured secret surfaces as an error
+  // instead of silently treating every session as invalid.
+  const secretKey = getSecretKey();
   try {
-    const secretKey = getSecretKey();
     const { payload } = await jwtVerify(token, secretKey);
     return payload as unknown as JWTPayload;
   } catch {
@@ -124,7 +126,9 @@ export async function auth(): Promise<Session | null> {
         role: user.role,
       },
     };
-  } catch {
+  } catch (error) {
+    // Misconfiguration must fail loudly, not look like "logged out".
+    if (error instanceof AuthSecretError) throw error;
     return null;
   }
 }

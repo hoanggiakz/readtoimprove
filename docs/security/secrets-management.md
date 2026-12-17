@@ -14,6 +14,9 @@
 | **PostgreSQL Connection** | `DATABASE_URL` | Prisma ORM database connection string | `postgresql://user:pass@host:port/db?schema=public` | Environment variable (GitHub Secrets, Vercel Secrets) | 180 days / on DB maintenance |
 | **Admin Initial Password** | `ADMIN_INITIAL_PASSWORD` | Seeds initial administrator account on database init | $\ge 16$ characters with uppercase, lowercase, numbers, symbols | Environment variable (`.env`) | Rotated immediately on first login |
 | **Upstash Redis Token** | `UPSTASH_REDIS_REST_TOKEN` | Authenticates distributed rate limiter API requests | Base64 token | Environment variable | 180 days |
+| **Cron Bearer Token** | `CRON_SECRET` | Authenticates Vercel Cron calls to `/api/cron/publish-scheduled` | Random hex string | Environment variable (Vercel Secrets) | 180 days / on compromise |
+
+**`AUTH_SECRET` enforcement (`src/lib/auth-secret.ts`):** when `NODE_ENV=production` (this includes Vercel Preview), signing or verifying a session throws `AuthSecretError` if `AUTH_SECRET` is missing, shorter than 32 characters, or a known placeholder (documented examples, the former hard-coded default). There is no production fallback. Outside production an unset `AUTH_SECRET` falls back to a dev-only value with a console warning.
 
 ---
 
