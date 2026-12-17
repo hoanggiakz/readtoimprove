@@ -22,22 +22,25 @@
 
 ## 2. Standard Secret Rotation Procedures
 
-### 2.1 Rotating `AUTH_SECRET` (Zero-Downtime Procedure)
+### 2.1 Rotating `AUTH_SECRET` (Logs Out All Users)
 
-Rotating `AUTH_SECRET` invalidates existing JWT session cookies unless handled gracefully. For scheduled zero-downtime rotation:
+The application signs and verifies session JWTs with a **single** key, `AUTH_SECRET` (`src/lib/auth.ts`). There is no dual-key or previous-key support: a token signed with the old secret fails verification as soon as the new secret is live. Rotating `AUTH_SECRET` therefore ends every active session, and every user (admins included) must log in again. No data is lost.
 
-1. **Generate New Cryptographic Key:**
+1. **Schedule the Rotation:**
+   - Pick a low-traffic window and, if needed, tell users they will be asked to log in again.
+2. **Generate New Cryptographic Key:**
    ```bash
-   openssl rand -base64 48
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-2. **Staged Deployment (Dual-Key Verification):**
-   - The application supports verifying tokens against a comma-separated list of keys (`AUTH_SECRET_PRIMARY,AUTH_SECRET_PREVIOUS`).
-   - Set `AUTH_SECRET` to the new secret, while retaining the old secret in `AUTH_SECRET_PREVIOUS`.
-   - New logins receive tokens signed by the primary secret. Existing active users remain authenticated via the fallback previous secret.
-3. **Grace Period (7 Days):**
-   - Session duration is 7 days. After 7 days, all active user tokens will have migrated to the primary key upon renewal or re-authentication.
-4. **Decommission Previous Key:**
-   - Remove `AUTH_SECRET_PREVIOUS` from hosting environment settings.
+   - Must be at least 32 characters and not a documented placeholder, or production will refuse it (see the enforcement note in section 1).
+3. **Update the Environment Variable:**
+   - Vercel Dashboard → Project → Settings → Environment Variables → edit `AUTH_SECRET` for **Production**. Rotate the **Preview** value separately; it should never equal the production secret.
+4. **Redeploy:**
+   - Environment variable changes apply only to new deployments. Redeploy the current production deployment; the new secret takes effect when it goes live.
+5. **Verify:**
+   - Log in with an admin account and confirm `/secure-console-x7` loads. Requests carrying old cookies are treated as logged out.
+
+> Zero-downtime rotation (keeping the old key valid for a grace period, e.g. via an `AUTH_SECRET_PREVIOUS` variable) is **not implemented**. Supporting it requires a code change in `verifySessionToken()` to try the previous key when verification with the current key fails.
 
 ---
 
