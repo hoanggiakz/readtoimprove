@@ -283,11 +283,20 @@ export async function setArticleStatusAction(
   }
   // If moving to ARCHIVED, publishedAt remains PRESERVED for historical record.
 
+  // A schedule only applies to DRAFT/PENDING_REVIEW articles that have not
+  // gone live yet. Clear it when an article is published/archived, or brought
+  // back from those states, so the hourly cron never re-publishes a reworked
+  // draft using a stale past scheduledAt.
+  const liveOrRetired: ArticleStatus[] = [ArticleStatus.PUBLISHED, ArticleStatus.ARCHIVED];
+  const clearSchedule =
+    liveOrRetired.includes(targetStatus) || liveOrRetired.includes(currentStatus);
+
   const updated = await prisma.article.update({
     where: { id: articleId },
     data: {
       status: targetStatus,
       publishedAt: newPublishedAt,
+      ...(clearSchedule ? { scheduledAt: null } : {}),
     },
   });
 

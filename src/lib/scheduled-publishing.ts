@@ -36,10 +36,18 @@ export async function publishDueArticles(options: {
     return { publishedCount: 0, articleIds: [] };
   }
 
-  await prisma.$transaction(
+  // Re-check the conditions in each UPDATE: an admin may archive or reschedule
+  // an article, or an overlapping run (manual + cron, duplicate cron delivery)
+  // may publish it, between the read above and this write. Rows that no longer
+  // match are skipped (count 0) instead of being overwritten.
+  const results = await prisma.$transaction(
     dueArticles.map((article) =>
-      prisma.article.update({
-        where: { id: article.id },
+      prisma.article.updateMany({
+        where: {
+          id: article.id,
+          status: { in: [ArticleStatus.DRAFT, ArticleStatus.PENDING_REVIEW] },
+          scheduledAt: article.scheduledAt,
+        },
         data: {
           status: ArticleStatus.PUBLISHED,
           publishedAt: article.scheduledAt ?? now,
@@ -49,7 +57,11 @@ export async function publishDueArticles(options: {
     )
   );
 
-  const articleIds = dueArticles.map((a) => a.id);
+  const published = dueArticles.filter((_, i) => results[i].count > 0);
+  if (published.length === 0) {
+    return { publishedCount: 0, articleIds: [] };
+  }
+  const articleIds = published.map((a) => a.id);
 
   await logAudit({
     userId: options.actorUserId,
@@ -65,7 +77,7 @@ export async function publishDueArticles(options: {
   revalidatePath("/articles");
   revalidatePath("/categories", "layout");
   revalidatePath("/sitemap.xml");
-  for (const article of dueArticles) {
+  for (const article of published) {
     revalidatePath(`/articles/${article.slug}`);
   }
 

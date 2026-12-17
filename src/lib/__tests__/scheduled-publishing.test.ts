@@ -6,9 +6,10 @@ const { mockPrisma, mockLogAudit, mockRevalidatePath } = vi.hoisted(() => ({
   mockPrisma: {
     article: {
       findMany: vi.fn(),
-      update: vi.fn((args: { where: { id: string }; data: unknown }) => ({ op: "update", ...args })),
+      updateMany: vi.fn((args: { where: { id: string }; data: unknown }) => ({ op: "updateMany", ...args })),
     },
-    $transaction: vi.fn((ops: unknown[]) => Promise.resolve(ops)),
+    // Each queued updateMany reports one changed row unless a test overrides it.
+    $transaction: vi.fn((ops: unknown[]) => Promise.resolve(ops.map(() => ({ count: 1 })))),
   },
   mockLogAudit: vi.fn().mockResolvedValue(undefined),
   mockRevalidatePath: vi.fn(),
@@ -64,10 +65,45 @@ describe("publishDueArticles", () => {
 
     expect(result).toEqual({ publishedCount: 2, articleIds: ["a1", "a2"] });
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(mockPrisma.article.update).toHaveBeenCalledWith({
-      where: { id: "a1" },
+    expect(mockPrisma.article.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "a1",
+        status: { in: [ArticleStatus.DRAFT, ArticleStatus.PENDING_REVIEW] },
+        scheduledAt,
+      },
       data: { status: ArticleStatus.PUBLISHED, publishedAt: scheduledAt, scheduledAt: null },
     });
+  });
+
+  it("skips articles changed by someone else between the read and the write", async () => {
+    mockPrisma.article.findMany.mockResolvedValue([
+      { id: "a1", slug: "still-due", scheduledAt: now },
+      { id: "a2", slug: "archived-meanwhile", scheduledAt: now },
+    ]);
+    mockPrisma.$transaction.mockResolvedValueOnce([{ count: 1 }, { count: 0 }]);
+
+    const result = await publishDueArticles({ trigger: "CRON", now });
+
+    expect(result).toEqual({ publishedCount: 1, articleIds: ["a1"] });
+    expect(mockLogAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ details: { trigger: "CRON", publishedCount: 1, articleIds: ["a1"] } })
+    );
+    const paths = mockRevalidatePath.mock.calls.map((c) => c[0]);
+    expect(paths).toContain("/articles/still-due");
+    expect(paths).not.toContain("/articles/archived-meanwhile");
+  });
+
+  it("writes no audit entry when an overlapping run already published everything", async () => {
+    mockPrisma.article.findMany.mockResolvedValue([
+      { id: "a1", slug: "first-article", scheduledAt: now },
+    ]);
+    mockPrisma.$transaction.mockResolvedValueOnce([{ count: 0 }]);
+
+    const result = await publishDueArticles({ trigger: "CRON", now });
+
+    expect(result).toEqual({ publishedCount: 0, articleIds: [] });
+    expect(mockLogAudit).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 
   it("records the trigger and actor in the audit log", async () => {
