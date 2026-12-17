@@ -81,6 +81,19 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 
 5. Click **Deploy**.
 
+### Scheduled Publishing Cron
+
+`vercel.json` registers `GET /api/cron/publish-scheduled` to run hourly (`0 * * * *`). The route publishes every `DRAFT` / `PENDING_REVIEW` article whose `scheduledAt` has passed (same logic as the admin "process scheduled" button) and writes a `SCHEDULED_ARTICLES_PROCESSED` audit entry with `trigger: "CRON"`.
+
+- Vercel sends `Authorization: Bearer <CRON_SECRET>` automatically once `CRON_SECRET` is set. Without it the route returns `503` and does nothing (fail closed); a wrong token returns `401`.
+- **Hobby plan:** cron jobs may only run once per day. An hourly expression is rejected at deploy time, so change the schedule to a daily one (e.g. `0 0 * * *`) or upgrade to Pro.
+- Manual check after deploy:
+
+```bash
+curl -i -H "Authorization: Bearer $CRON_SECRET" https://<your-domain>/api/cron/publish-scheduled
+# Expect: HTTP 200 {"success":true,"data":{"publishedCount":N,"articleIds":[...]}}
+```
+
 ---
 
 ## 5. Applying Database Migrations to Neon

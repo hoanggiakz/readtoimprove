@@ -5,6 +5,7 @@ import { ArticleStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAudit } from "@/lib/security";
 import { validateHighlightOffsets } from "@/lib/offsets";
+import { publishDueArticles } from "@/lib/scheduled-publishing";
 import {
   articleInputSchema,
   articleDeleteSchema,
@@ -304,41 +305,11 @@ export async function setArticleStatusAction(
 
 export async function processScheduledArticlesAction(): Promise<ActionResult<{ publishedCount: number }>> {
   const admin = await requireAdmin();
-  const now = new Date();
-
-  const dueArticles = await prisma.article.findMany({
-    where: {
-      status: { in: [ArticleStatus.DRAFT, ArticleStatus.PENDING_REVIEW] },
-      scheduledAt: { lte: now },
-    },
+  const { publishedCount } = await publishDueArticles({
+    trigger: "ADMIN_MANUAL",
+    actorUserId: admin.id,
   });
-
-  if (dueArticles.length === 0) {
-    return { success: true, data: { publishedCount: 0 } };
-  }
-
-  const updated = await prisma.$transaction(
-    dueArticles.map((article) =>
-      prisma.article.update({
-        where: { id: article.id },
-        data: {
-          status: ArticleStatus.PUBLISHED,
-          publishedAt: article.scheduledAt || now,
-          scheduledAt: null,
-        },
-      })
-    )
-  );
-
-  await logAudit({
-    userId: admin.id,
-    action: "SCHEDULED_ARTICLES_PROCESSED",
-    entity: "Article",
-    details: { publishedCount: updated.length, articleIds: dueArticles.map((a) => a.id) },
-  });
-
-  revalidatePath("/secure-console-x7/articles");
-  return { success: true, data: { publishedCount: updated.length } };
+  return { success: true, data: { publishedCount } };
 }
 
 export async function processScheduledArticlesFormAction(): Promise<void> {
