@@ -8,6 +8,7 @@ import { auth, signSessionToken, setSessionCookie, clearSessionCookie } from "@/
 import { headers } from "next/headers";
 import { rateLimit } from "@/lib/rate-limit";
 import { logAudit, maskEmail, maskIpAddress } from "@/lib/security";
+import { BCRYPT_COST, DUMMY_PASSWORD_HASH } from "@/lib/password";
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -89,15 +90,16 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     where: { email },
   });
 
-  if (!user || !user.isActive) {
-    return {
-      success: false,
-      message: "Email hoặc mật khẩu không chính xác.",
-    };
-  }
+  // Always run exactly one bcrypt comparison, against a dummy hash when there
+  // is no usable account, so the response time does not reveal whether the
+  // email is registered or the account is deactivated.
+  const usableAccount = user && user.isActive ? user : null;
+  const isPasswordValid = await bcrypt.compare(
+    password,
+    usableAccount?.passwordHash ?? DUMMY_PASSWORD_HASH
+  );
 
-  const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-  if (!isPasswordValid) {
+  if (!usableAccount || !isPasswordValid) {
     return {
       success: false,
       message: "Email hoặc mật khẩu không chính xác.",
@@ -105,10 +107,10 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
   }
 
   const token = await signSessionToken({
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
+    id: usableAccount.id,
+    email: usableAccount.email,
+    name: usableAccount.name,
+    role: usableAccount.role,
   });
 
   await setSessionCookie(token);
@@ -175,7 +177,7 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
     };
   }
 
-  const passwordHash = await bcrypt.hash(password, 12);
+  const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
 
   const newUser = await prisma.user.create({
     data: {
@@ -277,7 +279,7 @@ export async function changePasswordAction(formData: FormData): Promise<ActionRe
     };
   }
 
-  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
   await prisma.user.update({
     where: { id: userId },
     data: { passwordHash, passwordChangedAt: new Date() },

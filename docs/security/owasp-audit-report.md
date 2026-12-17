@@ -98,6 +98,7 @@ The platform demonstrates robust defense-in-depth characteristics:
 - **Risk Evaluation:** High
 - **Architectural Controls:**
   - **Brute-Force Defense:** `loginAction` checks three sliding-window limits (per IP, per IP + email, per email; 15-minute window) before looking up the user, so a blocked response is identical for existing and unknown emails. Successful attempts count too. Blocked attempts are logged with masked email and IP.
+  - **Account Enumeration via Timing:** `loginAction` always runs exactly one bcrypt comparison: against the stored hash for an active account, otherwise against `DUMMY_PASSWORD_HASH` (`src/lib/password.ts`, same cost 12). Unknown emails, deactivated accounts and wrong passwords therefore take the same time (~250 ms measured locally for both paths) and return the same message. Registration still reveals taken emails by design ("email already registered"), throttled by its per-IP limit.
   - **Session Invalidation:** Logout completely destroys the session cookie (`maxAge: 0`, epoch expiry) and clears client authentication state.
   - **Password Strength:** Passwords validated with Zod requiring $\ge 8$ characters.
   - **MFA Evaluation:** TOTP-based Multi-Factor Authentication evaluated for administrator accounts (RFC 6238). Technical design prepared; code implementation scheduled for Phase 13.

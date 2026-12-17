@@ -26,6 +26,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import { loginAction } from "@/lib/actions/auth";
+import { DUMMY_PASSWORD_HASH } from "@/lib/password";
 
 const WINDOW = 15 * 60;
 const BLOCKED_MESSAGE = "Bạn đã đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút.";
@@ -143,5 +144,58 @@ describe("loginAction rate limiting", () => {
 
     expect(result).toEqual({ success: false, message: "Email hoặc mật khẩu không chính xác." });
     expect(mockSetCookie).not.toHaveBeenCalled();
+  });
+});
+
+describe("loginAction does not reveal whether an account exists", () => {
+  const WRONG = { success: false, message: "Email hoặc mật khẩu không chính xác." };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    requestHeaders.clear();
+    mockRateLimit.mockResolvedValue({ success: true });
+  });
+
+  it("runs one bcrypt comparison against the dummy hash for an unknown email", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(null);
+    mockBcrypt.compare.mockResolvedValue(false);
+
+    const result = await loginAction(form("nobody@example.com"));
+
+    expect(result).toEqual(WRONG);
+    expect(mockBcrypt.compare).toHaveBeenCalledTimes(1);
+    expect(mockBcrypt.compare).toHaveBeenCalledWith("Learner2026!Password", DUMMY_PASSWORD_HASH);
+  });
+
+  it("runs one bcrypt comparison against the dummy hash for a deactivated account", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({ ...dbUser, isActive: false });
+    mockBcrypt.compare.mockResolvedValue(false);
+
+    const result = await loginAction(form());
+
+    expect(result).toEqual(WRONG);
+    expect(mockBcrypt.compare).toHaveBeenCalledTimes(1);
+    expect(mockBcrypt.compare).toHaveBeenCalledWith("Learner2026!Password", DUMMY_PASSWORD_HASH);
+  });
+
+  it("never signs in a deactivated account, even if the comparison were to succeed", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({ ...dbUser, isActive: false });
+    mockBcrypt.compare.mockResolvedValue(true);
+
+    const result = await loginAction(form());
+
+    expect(result).toEqual(WRONG);
+    expect(mockSetCookie).not.toHaveBeenCalled();
+  });
+
+  it("compares against the real hash for an active account", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(dbUser);
+    mockBcrypt.compare.mockResolvedValue(false);
+
+    const result = await loginAction(form());
+
+    expect(result).toEqual(WRONG);
+    expect(mockBcrypt.compare).toHaveBeenCalledTimes(1);
+    expect(mockBcrypt.compare).toHaveBeenCalledWith("Learner2026!Password", dbUser.passwordHash);
   });
 });
