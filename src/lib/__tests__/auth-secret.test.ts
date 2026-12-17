@@ -39,7 +39,7 @@ describe("resolveAuthSecret", () => {
       "REPLACE_WITH_PRODUCTION_256_BIT_RANDOM_SECRET",
       "chuoi_bi_mat_ngau_nhien_toi_thieu_32_ky_tu_12345",
       "dev-only-insecure-auth-secret-do-not-use-in-production",
-      // Public CI fallback committed in .github/workflows/webpack.yml
+      // Former CI fallback, still public in git history and docs/phases/PHASE_03
       "f4c6e9a8b1d2c3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8",
     ])("rejects known placeholder %s", (placeholder) => {
       expect(() => resolveAuthSecret(prod(placeholder))).toThrow(/placeholder/);

@@ -7,8 +7,8 @@ export const MIN_AUTH_SECRET_LENGTH = 32;
 const DEV_FALLBACK_SECRET = "dev-only-insecure-auth-secret-do-not-use-in-production";
 
 /**
- * Publicly known values (old hard-coded default, documented examples, the CI
- * fallback committed in .github/workflows) that must never protect production.
+ * Publicly known values (old hard-coded default, documented examples, the former CI
+ * fallback, still public in git history) that must never protect production.
  */
 const KNOWN_INSECURE_SECRETS = new Set([
   DEV_FALLBACK_SECRET,
