@@ -5,7 +5,7 @@ import { getPublicCategoriesWithCounts } from '@/lib/articles';
 import { Layers, ArrowRight, BookOpen } from 'lucide-react';
 import { JsonLd } from '@/components/seo/json-ld';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Chủ Đề Tin Tức Song Ngữ | ReadToImprove',
