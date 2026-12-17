@@ -16,7 +16,7 @@
 | **Upstash Redis Token** | `UPSTASH_REDIS_REST_TOKEN` | Authenticates distributed rate limiter API requests | Base64 token | Environment variable | 180 days |
 | **Cron Bearer Token** | `CRON_SECRET` | Authenticates Vercel Cron calls to `/api/cron/publish-scheduled` | Random hex string | Environment variable (Vercel Secrets) | 180 days / on compromise |
 
-**`AUTH_SECRET` enforcement (`src/lib/auth-secret.ts`):** when `NODE_ENV=production` (this includes Vercel Preview), signing or verifying a session throws `AuthSecretError` if `AUTH_SECRET` is missing, shorter than 32 characters, or a known placeholder (documented examples, the former hard-coded default). There is no production fallback. Outside production an unset `AUTH_SECRET` falls back to a dev-only value with a console warning.
+**`AUTH_SECRET` enforcement (`src/lib/auth-secret.ts`):** when `NODE_ENV=production` (this includes Vercel Preview), signing or verifying a session throws `AuthSecretError` if `AUTH_SECRET` is missing, shorter than 32 characters, or a known public value (documented examples, the former hard-coded default, the CI fallback in `.github/workflows/webpack.yml`). There is no production fallback. Never copy the local `.env` value to Vercel; generate a fresh secret per environment. The same placeholder and 32-character rules apply to `CRON_SECRET`. Outside production an unset `AUTH_SECRET` falls back to a dev-only value with a console warning.
 
 ---
 

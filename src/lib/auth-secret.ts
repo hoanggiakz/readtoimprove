@@ -7,15 +7,25 @@ export const MIN_AUTH_SECRET_LENGTH = 32;
 const DEV_FALLBACK_SECRET = "dev-only-insecure-auth-secret-do-not-use-in-production";
 
 /**
- * Publicly known values (old hard-coded default, documented examples) that
- * must never sign production sessions.
+ * Publicly known values (old hard-coded default, documented examples, the CI
+ * fallback committed in .github/workflows) that must never protect production.
  */
 const KNOWN_INSECURE_SECRETS = new Set([
   DEV_FALLBACK_SECRET,
   "default-insecure-secret-minimum-32-chars-key-2026!",
   "replace-with-a-cryptographically-secure-secret-32-chars-min",
   "chuoi_bi_mat_ngau_nhien_toi_thieu_32_ky_tu_12345",
+  "f4c6e9a8b1d2c3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8",
 ]);
+
+/**
+ * True for a value that is published in this repository or follows the
+ * `REPLACE_WITH...` placeholder convention of the .env example files.
+ */
+export function isKnownInsecureSecret(secret: string): boolean {
+  const value = secret.trim();
+  return KNOWN_INSECURE_SECRETS.has(value) || /^replace[_-]with/i.test(value);
+}
 
 export class AuthSecretError extends Error {
   constructor(message: string) {
@@ -59,7 +69,7 @@ export function resolveAuthSecret(
       `AUTH_SECRET must be at least ${MIN_AUTH_SECRET_LENGTH} characters in production.`
     );
   }
-  if (KNOWN_INSECURE_SECRETS.has(secret) || /^replace[_-]with/i.test(secret)) {
+  if (isKnownInsecureSecret(secret)) {
     throw new AuthSecretError(
       "AUTH_SECRET is a known placeholder value; generate a random secret for production."
     );

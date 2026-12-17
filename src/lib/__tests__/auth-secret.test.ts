@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { AuthSecretError, resolveAuthSecret } from "@/lib/auth-secret";
+import { AuthSecretError, isKnownInsecureSecret, resolveAuthSecret } from "@/lib/auth-secret";
 
 const STRONG_SECRET = "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3e5b7d9f0a2c4e6b8d0f";
 
@@ -39,6 +39,8 @@ describe("resolveAuthSecret", () => {
       "REPLACE_WITH_PRODUCTION_256_BIT_RANDOM_SECRET",
       "chuoi_bi_mat_ngau_nhien_toi_thieu_32_ky_tu_12345",
       "dev-only-insecure-auth-secret-do-not-use-in-production",
+      // Public CI fallback committed in .github/workflows/webpack.yml
+      "f4c6e9a8b1d2c3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8",
     ])("rejects known placeholder %s", (placeholder) => {
       expect(() => resolveAuthSecret(prod(placeholder))).toThrow(/placeholder/);
     });
@@ -70,5 +72,15 @@ describe("resolveAuthSecret", () => {
         AuthSecretError
       );
     });
+  });
+});
+
+describe("isKnownInsecureSecret", () => {
+  it("flags placeholders regardless of surrounding whitespace", () => {
+    expect(isKnownInsecureSecret("  REPLACE_WITH_RANDOM_CRON_SECRET_TOKEN  ")).toBe(true);
+  });
+
+  it("accepts a random secret", () => {
+    expect(isKnownInsecureSecret(STRONG_SECRET)).toBe(false);
   });
 });

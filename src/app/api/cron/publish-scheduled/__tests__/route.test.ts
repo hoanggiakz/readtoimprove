@@ -44,6 +44,18 @@ describe("GET /api/cron/publish-scheduled", () => {
     expect(mockPublishDueArticles).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["the .env.production.example placeholder", "REPLACE_WITH_RANDOM_CRON_SECRET_TOKEN"],
+    ["a secret shorter than 32 characters", "short-cron-secret"],
+  ])("returns 503 and does not run when CRON_SECRET is %s", async (_label, weak) => {
+    process.env.CRON_SECRET = weak;
+
+    const res = await GET(makeRequest(`Bearer ${weak}`));
+
+    expect(res.status).toBe(503);
+    expect(mockPublishDueArticles).not.toHaveBeenCalled();
+  });
+
   it("returns 401 without an Authorization header", async () => {
     const res = await GET(makeRequest());
 
