@@ -68,26 +68,38 @@ The application signs and verifies session JWTs with a **single** key, `AUTH_SEC
 
 ### 2.3 Rotating Administrator Password
 
-There is **no password-change feature** in the application: neither the Admin Console (`/secure-console-x7/users` only toggles active status and role) nor the user profile can change a password. Re-running `prisma db seed` with a new `ADMIN_INITIAL_PASSWORD` does **not** work either: the seed upserts the admin by email and only updates `role`/`isActive` for an existing account, never `passwordHash`. The password is changed directly in the database.
+#### Routine change (admin knows the current password)
 
-1. **Generate the bcrypt hash locally** (cost 12, same as `registerAction` and the seed). Reading the password with `read -s` keeps it out of shell history:
+Any signed-in user, admins included, changes their own password at **`/me/security`** (`changePasswordAction` in `src/lib/actions/auth.ts`):
+
+- Requires the current password; the new one must have at least 8 characters with a letter and a digit, at most 72 bytes (bcrypt limit), and differ from the current one. Admins should still use 16+ characters (policy in section 1).
+- Rate limited to 5 attempts per minute per user. Writes `PASSWORD_CHANGED` to `AuditLog`, or `PASSWORD_CHANGE_FAILED` for a wrong current password.
+- Stores the new bcrypt hash (cost 12) and sets `User.passwordChangedAt`. `auth()` rejects every session whose JWT `iat` is earlier, so **all other devices are logged out**; the browser that made the change receives a fresh session cookie and stays signed in.
+- `iat` has one-second resolution: a token issued in the same second as the change, just before it, is not rejected. Other users are not affected and `AUTH_SECRET` does not need to change.
+
+#### Reset (current password forgotten or account compromised)
+
+There is no "forgot password" flow and the Admin Console cannot set passwords. Re-running `prisma db seed` with a new `ADMIN_INITIAL_PASSWORD` does **not** work either: the seed upserts the admin by email and only updates `role`/`isActive` for an existing account, never `passwordHash`. Reset the password directly in the database:
+
+1. **Generate the bcrypt hash locally** (cost 12, same as the application). Reading the password with `read -s` keeps it out of shell history:
    ```bash
    read -rsp "New admin password: " NEW_ADMIN_PASSWORD && echo && export NEW_ADMIN_PASSWORD
    node -e "require('bcryptjs').hash(process.env.NEW_ADMIN_PASSWORD, 12).then(console.log)"
    unset NEW_ADMIN_PASSWORD
    ```
-   - Use at least 16 characters (policy in section 1). The app itself only enforces 8 characters with a letter and a digit at registration.
-2. **Update the row** in the Neon SQL Editor (or `psql "$DIRECT_URL"`). `updatedAt` is maintained by Prisma, not by the database, so set it explicitly:
+2. **Update the row** in the Neon SQL Editor (or `psql "$DIRECT_URL"`). Setting `passwordChangedAt` logs out every existing session of this account; `updatedAt` is maintained by Prisma, not by the database, so set it explicitly:
    ```sql
    UPDATE "User"
-   SET "passwordHash" = '<bcrypt-hash-from-step-1>', "updatedAt" = NOW()
+   SET "passwordHash" = '<bcrypt-hash-from-step-1>',
+       "passwordChangedAt" = NOW(),
+       "updatedAt" = NOW()
    WHERE "email" = '<admin-email>' AND "role" = 'ADMIN';
    -- Expect: UPDATE 1
    ```
-3. **Verify:** log in at `/login` with the new password and confirm `/secure-console-x7` loads; the old password must be rejected.
+3. **Verify:** log in at `/login` with the new password and confirm `/secure-console-x7` loads; the old password must be rejected, and a browser that was signed in before must be sent back to `/login`.
 4. **Record the change:** this update bypasses the application, so no `AuditLog` entry is written. Note who changed it and when in the incident or change log.
 
-**Existing sessions stay valid.** Session JWTs are stateless and `auth()` only re-checks `isActive` and `role` on each request, not the password. A changed password does not log out sessions already issued (valid up to 7 days), and `logoutAction` only clears the cookie in the browser that calls it. Deactivating the account blocks its sessions only while it stays deactivated: the same tokens work again after reactivation. If the old password may have been compromised, also rotate `AUTH_SECRET` (section 2.1), which is the only way to invalidate issued tokens. It logs out every user.
+**Other ways to end sessions.** `logoutAction` only clears the cookie in the browser that calls it. Deactivating an account blocks its sessions only while it stays deactivated: the same tokens work again after reactivation. To end one account's sessions, change or reset its password as above; rotating `AUTH_SECRET` (section 2.1) ends every user's sessions.
 
 ---
 

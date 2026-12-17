@@ -3,8 +3,10 @@
 import * as bcrypt from "bcryptjs";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { loginSchema, registerSchema } from "@/validations/auth";
-import { signSessionToken, setSessionCookie, clearSessionCookie } from "@/lib/auth";
+import { changePasswordSchema, loginSchema, registerSchema } from "@/validations/auth";
+import { auth, signSessionToken, setSessionCookie, clearSessionCookie } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
+import { logAudit } from "@/lib/security";
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -133,4 +135,100 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
  */
 export async function logoutAction(): Promise<void> {
   await clearSessionCookie();
+}
+
+const CHANGE_PASSWORD_LIMIT_PER_MINUTE = 5;
+
+/**
+ * Server Action: Changes the signed-in user's password.
+ *
+ * Requires the current password. On success it stores passwordChangedAt, which
+ * makes auth() reject every session issued earlier (other devices are logged
+ * out), then re-issues a fresh session cookie so this browser stays signed in.
+ */
+export async function changePasswordAction(formData: FormData): Promise<ActionResult> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return {
+      success: false,
+      message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    };
+  }
+  const userId = session.user.id;
+
+  const limit = await rateLimit(`change-password:${userId}`, CHANGE_PASSWORD_LIMIT_PER_MINUTE);
+  if (!limit.success) {
+    return {
+      success: false,
+      message: "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau 1 phút.",
+    };
+  }
+
+  const validation = changePasswordSchema.safeParse({
+    currentPassword: formData.get("currentPassword"),
+    newPassword: formData.get("newPassword"),
+    confirmNewPassword: formData.get("confirmNewPassword"),
+  });
+  if (!validation.success) {
+    return {
+      success: false,
+      errors: validation.error.flatten().fieldErrors,
+      message: "Vui lòng sửa các lỗi trong biểu mẫu.",
+    };
+  }
+  const { currentPassword, newPassword } = validation.data;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, name: true, role: true, isActive: true, passwordHash: true },
+  });
+  if (!user || !user.isActive) {
+    return {
+      success: false,
+      message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    };
+  }
+
+  const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!isCurrentPasswordValid) {
+    await logAudit({
+      userId,
+      action: "PASSWORD_CHANGE_FAILED",
+      entity: "User",
+      entityId: userId,
+      details: { reason: "WRONG_CURRENT_PASSWORD" },
+    });
+    return {
+      success: false,
+      errors: { currentPassword: ["Mật khẩu hiện tại không chính xác"] },
+      message: "Mật khẩu hiện tại không chính xác.",
+    };
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash, passwordChangedAt: new Date() },
+  });
+
+  await logAudit({
+    userId,
+    action: "PASSWORD_CHANGED",
+    entity: "User",
+    entityId: userId,
+  });
+
+  // Signed after passwordChangedAt was stored, so its iat is not earlier.
+  const token = await signSessionToken({
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+  });
+  await setSessionCookie(token);
+
+  return {
+    success: true,
+    message: "Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.",
+  };
 }

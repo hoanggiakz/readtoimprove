@@ -63,6 +63,23 @@ export async function verifySessionToken(token: string): Promise<JWTPayload | nu
 }
 
 /**
+ * True when a session token predates the user's last password change, so a
+ * password change logs out every session issued before it.
+ *
+ * JWT `iat` has one-second resolution, so the comparison is done in whole
+ * seconds: the fresh token issued right after the change (same second) stays
+ * valid. A token that lacks `iat` is treated as stale once a change exists.
+ */
+export function isIssuedBeforePasswordChange(
+  iat: unknown,
+  passwordChangedAt: Date | null | undefined
+): boolean {
+  if (!passwordChangedAt) return false;
+  if (typeof iat !== "number") return true;
+  return iat < Math.floor(passwordChangedAt.getTime() / 1000);
+}
+
+/**
  * Sets the secure HTTP-only session cookie.
  */
 export async function setSessionCookie(token: string): Promise<void> {
@@ -111,10 +128,15 @@ export async function auth(): Promise<Session | null> {
         name: true,
         role: true,
         isActive: true,
+        passwordChangedAt: true,
       },
     });
 
     if (!user || !user.isActive) {
+      return null;
+    }
+
+    if (isIssuedBeforePasswordChange(payload.iat, user.passwordChangedAt)) {
       return null;
     }
 
