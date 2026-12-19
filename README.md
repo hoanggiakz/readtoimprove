@@ -115,7 +115,7 @@ Trải nghiệm học tập cốt lõi được thiết kế theo chu trình 5 b
 ## 🚀 Hướng Dẫn Cài Đặt & Chạy Môi Trường Cục Bộ
 
 ### 1. Yêu cầu tiên quyết
-- [Node.js](https://nodejs.org/) v18.17+ hoặc v20+
+- [Node.js](https://nodejs.org/) 22.x (có sẵn `.nvmrc`; dùng `nvm use` hoặc `fnm use`)
 - [Docker & Docker Compose](https://www.docker.com/) (để chạy PostgreSQL 16)
 - Git
 
