@@ -16,7 +16,7 @@ import { ReadingGoalCard } from '@/components/me/reading-goal-card';
 import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {
-  title: 'Tiến độ học tập | ReadToImprove',
+  title: 'Tiến độ học tập',
   description: 'Thống kê chuỗi ngày đọc, biểu đồ đọc tin tức và mục tiêu rèn luyện tiếng Anh.',
 };
 

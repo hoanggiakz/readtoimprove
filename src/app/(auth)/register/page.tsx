@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { RegisterForm } from "@/components/auth/register-form";
 
 export const metadata: Metadata = {
-  title: "Đăng ký tài khoản | ReadToImprove",
+  title: "Đăng ký tài khoản",
   description: "Tạo tài khoản học viên miễn phí trên ReadToImprove.",
   alternates: {
     canonical: "/register",

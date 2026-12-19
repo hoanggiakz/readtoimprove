@@ -8,7 +8,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: 'Chủ Đề Tin Tức Song Ngữ | ReadToImprove',
+  title: 'Chủ Đề Tin Tức Song Ngữ',
   description:
     'Khám phá bài báo tiếng Anh theo các chủ đề chuyên sâu: Kinh tế, Công nghệ, Môi trường, Văn hóa, Khoa học và Đời sống.',
   alternates: {

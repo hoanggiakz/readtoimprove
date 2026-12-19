@@ -17,7 +17,7 @@ import { getUserStats } from '@/lib/queries/user-stats';
 import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {
-  title: 'Tổng quan tài khoản | ReadToImprove',
+  title: 'Tổng quan tài khoản',
   description: 'Trung tâm học tập cá nhân, theo dõi chuỗi đọc và từ vựng đã lưu.',
 };
 

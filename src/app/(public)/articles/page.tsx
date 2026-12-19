@@ -34,11 +34,11 @@ export async function generateMetadata({
   const q = parsed.success ? parsed.data.q : undefined;
   const level = parsed.success ? parsed.data.level : undefined;
 
-  let title = 'Kho Bài Báo Song Ngữ Anh–Việt | ReadToImprove';
+  let title = 'Kho Bài Báo Song Ngữ Anh–Việt';
   if (q) {
-    title = `Tìm kiếm: "${q}" | ReadToImprove`;
+    title = `Tìm kiếm: "${q}"`;
   } else if (level) {
-    title = `Bài viết cấp độ CEFR ${level} | ReadToImprove`;
+    title = `Bài viết cấp độ CEFR ${level}`;
   }
 
   return {

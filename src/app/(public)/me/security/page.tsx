@@ -5,7 +5,7 @@ import { requireAuth } from '@/lib/security';
 import { ChangePasswordForm } from '@/components/me/change-password-form';
 
 export const metadata: Metadata = {
-  title: 'Bảo mật tài khoản | ReadToImprove',
+  title: 'Bảo mật tài khoản',
   description: 'Đổi mật khẩu đăng nhập của tài khoản ReadToImprove.',
 };
 

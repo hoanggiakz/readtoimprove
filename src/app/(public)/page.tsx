@@ -20,7 +20,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 export const revalidate = 60; // Revalidate every minute
 
 export const metadata: Metadata = {
-  title: 'ReadToImprove — Đọc Báo Song Ngữ Anh-Việt Nâng Cao Trình Độ',
+  title: { absolute: 'ReadToImprove — Đọc Báo Song Ngữ Anh-Việt Nâng Cao Trình Độ' },
   description:
     'Nền tảng đọc tin tức song ngữ Anh–Việt thông minh. Đối chiếu câu song song, giải nghĩa từ vựng chuyên sâu và phân loại cấp độ CEFR chuẩn quốc tế.',
   alternates: {

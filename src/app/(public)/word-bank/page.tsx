@@ -11,7 +11,7 @@ import { Pagination } from '@/components/public/pagination';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Sổ từ vựng cá nhân | ReadToImprove',
+  title: 'Sổ từ vựng cá nhân',
   description: 'Kho từ vựng tiếng Anh cá nhân được lưu trong quá trình đọc báo song ngữ tại ReadToImprove.',
   robots: {
     index: false,
