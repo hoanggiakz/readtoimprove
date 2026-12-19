@@ -4,7 +4,8 @@ import { requireAuth } from '@/lib/security';
 import { MeNavTabs } from '@/components/me/me-nav-tabs';
 
 export const metadata: Metadata = {
-  title: 'Trang cá nhân',
+  // A plain-string title here would drop the root template for every /me page.
+  title: { default: 'Trang cá nhân', template: '%s | ReadToImprove' },
   description: 'Quản lý lịch sử đọc, bài viết đã lưu, tiến độ học tập và sổ từ vựng cá nhân.',
   robots: {
     index: false,

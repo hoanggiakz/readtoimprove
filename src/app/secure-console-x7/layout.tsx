@@ -16,7 +16,7 @@ export const metadata: Metadata = {
       follow: false,
     },
   },
-  title: "Admin Console",
+  title: { default: "Admin Console", template: "%s | ReadToImprove" },
 };
 
 export default async function AdminLayout({
