@@ -11,7 +11,7 @@ import { ClearHistoryDialog } from '@/components/me/clear-history-dialog';
 import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {
-  title: 'Lịch sử đọc bài | ReadToImprove',
+  title: 'Lịch sử đọc bài',
   description: 'Danh sách các bài viết bạn đã đọc và theo dõi tiến độ hoàn thành.',
 };
 

@@ -4,7 +4,7 @@ import { requireAuth } from '@/lib/security';
 import { MeNavTabs } from '@/components/me/me-nav-tabs';
 
 export const metadata: Metadata = {
-  title: 'Trang cá nhân | ReadToImprove',
+  title: 'Trang cá nhân',
   description: 'Quản lý lịch sử đọc, bài viết đã lưu, tiến độ học tập và sổ từ vựng cá nhân.',
   robots: {
     index: false,

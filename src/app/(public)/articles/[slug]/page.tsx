@@ -39,11 +39,18 @@ export async function generateMetadata({
 
   if (!article) {
     return {
-      title: 'Không tìm thấy bài viết | ReadToImprove',
+      title: 'Không tìm thấy bài viết',
     };
   }
 
-  const title = article.metaTitle || `${article.titleEn} | Đọc Báo Song Ngữ | ReadToImprove`;
+  // metaTitle is a complete SEO title set by an editor, so it bypasses the root
+  // layout's "%s | ReadToImprove" template. Open Graph titles never get that
+  // template, so they always carry the brand themselves.
+  const fallbackTitle = `${article.titleEn} | Đọc Báo Song Ngữ`;
+  const pageTitle: Metadata['title'] = article.metaTitle
+    ? { absolute: article.metaTitle }
+    : fallbackTitle;
+  const title = article.metaTitle || `${fallbackTitle} | ReadToImprove`;
   const description =
     article.metaDescription ||
     article.excerptEn ||
@@ -58,7 +65,7 @@ export async function generateMetadata({
 
 
   return {
-    title,
+    title: pageTitle,
     description,
     alternates: {
       canonical: article.canonicalUrl || `/articles/${article.slug}`,

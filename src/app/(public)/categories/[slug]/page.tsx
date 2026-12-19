@@ -28,12 +28,12 @@ export async function generateMetadata({
 
   if (!category) {
     return {
-      title: 'Không tìm thấy chủ đề | ReadToImprove',
+      title: 'Không tìm thấy chủ đề',
     };
   }
 
   return {
-    title: `Chủ đề: ${category.nameVi} (${category.nameEn}) | ReadToImprove`,
+    title: `Chủ đề: ${category.nameVi} (${category.nameEn})`,
     description:
       category.description ||
       `Đọc bài báo song ngữ Anh–Việt chủ đề ${category.nameVi} theo chuẩn CEFR tại ReadToImprove.`,

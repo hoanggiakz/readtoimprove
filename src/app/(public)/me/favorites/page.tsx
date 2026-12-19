@@ -12,7 +12,7 @@ import { FavoriteButton } from '@/components/public/favorite-button';
 import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {
-  title: 'Bài viết đã lưu | ReadToImprove',
+  title: 'Bài viết đã lưu',
   description: 'Bộ sưu tập các bài báo tin tức song ngữ Anh–Việt bạn đã yêu thích.',
 };
 
