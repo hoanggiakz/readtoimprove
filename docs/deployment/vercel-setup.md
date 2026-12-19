@@ -17,7 +17,7 @@
 3. Navigate to **Connection Details**:
    - Select **Pooled connection**: Copy the connection string. This is your `DATABASE_URL`.
      - Ensure `?sslmode=require&pgbouncer=true` is appended.
-   - Select **Direct connection**: Copy the connection string. This is your `DIRECT_URL`.
+   - Select **Direct connection**: Copy the connection string. This is your `DATABASE_URL_UNPOOLED` (the name `neon env pull` and the Neon Vercel integration use).
      - Ensure `?sslmode=require` is appended.
 4. Save both strings securely in your password manager.
 
@@ -68,7 +68,7 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 | Variable Name | Environment | Value Description |
 |---|:---:|---|
 | `DATABASE_URL` | Production, Preview | Neon pooled connection string |
-| `DIRECT_URL` | Production, Preview | Neon direct connection string |
+| `DATABASE_URL_UNPOOLED` | Production, Preview | Neon direct connection string (Prisma `directUrl`, used by migrations) |
 | `AUTH_SECRET` | Production, Preview | 256-bit random hex string |
 | `AUTH_URL` | Production | Canonical production URL (e.g. `https://readtoimprove.com`) |
 | `NEXT_PUBLIC_APP_URL` | Production | Canonical production URL |
@@ -98,25 +98,28 @@ curl -i -H "Authorization: Bearer $CRON_SECRET" https://<your-domain>/api/cron/p
 
 ## 5. Applying Database Migrations to Neon
 
-Once credentials are set, apply all initial Prisma migrations to Neon using the unpooled `DIRECT_URL`:
+Prisma Migrate connects through `directUrl` (`DATABASE_URL_UNPOOLED`), and the Prisma CLI also reads the local `.env`. Set **both** variables in the shell so neither falls back to a local database, and check the host before migrating. PowerShell, from the project root (`Read-Host` keeps the password out of shell history):
 
-```bash
-# Using direct connection string
-DATABASE_URL="<NEON_DIRECT_URL>" npx prisma migrate deploy
+```powershell
+$env:DATABASE_URL_UNPOOLED = Read-Host "Neon direct (unpooled) connection string"
+$env:DATABASE_URL = $env:DATABASE_URL_UNPOOLED
+npx prisma migrate status   # must show the Neon host, not localhost
+npx prisma migrate deploy
 ```
 
-Verify that all 4 migrations succeed:
-- `20260911131715_init_schema`
-- `20260913130000_add_trigram_search`
-- `20260914140000_add_article_full_text_search`
-- `20260922000000_add_user_history_and_goals`
+Verify that all migrations in `prisma/migrations/` succeed (5 as of 2026-12-19, the latest being `20261217000000_add_user_password_changed_at`).
 
 ---
 
 ## 6. (Optional) Seeding Initial Educational Content
 
-To populate the 3 initial bilingual articles, 5 categories, and 18 vocabulary words:
+The seed is the only way to create the first ADMIN account (registration creates USER accounts). It also adds 3 bilingual articles, 5 categories and 18 vocabulary words, and a test learner `learner@example.com` whose password is published in the README. In the same shell as section 5:
 
-```bash
-DATABASE_URL="<NEON_DIRECT_URL>" npx prisma db seed
+```powershell
+$env:ADMIN_EMAIL = Read-Host "Admin email"
+$env:ADMIN_INITIAL_PASSWORD = Read-Host "Admin password (16+ characters)"
+npx prisma db seed
+Remove-Item Env:DATABASE_URL, Env:DATABASE_URL_UNPOOLED, Env:ADMIN_EMAIL, Env:ADMIN_INITIAL_PASSWORD
 ```
+
+Without `ADMIN_INITIAL_PASSWORD` the seed falls back to a password hard-coded in `prisma/seed.ts`. After the first deploy, sign in as admin and **deactivate `learner@example.com`** in `/secure-console-x7/users`.

@@ -49,7 +49,7 @@ Neon Serverless PostgreSQL allows point-in-time recovery without data loss:
 1. In the Neon Console, navigate to **Branches**.
 2. Select the `main` branch -> Click **Restore to point in time**.
 3. Choose the timestamp immediately prior to migration execution (e.g. 5 minutes before deploy).
-4. Point the Vercel `DATABASE_URL` and `DIRECT_URL` to the restored branch or promote the restored branch to `main`.
+4. Point the Vercel `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to the restored branch or promote the restored branch to `main`.
 
 ### Scenario B: Targeted Migration Reversal (Prisma)
 

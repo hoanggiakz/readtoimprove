@@ -87,7 +87,7 @@ There is no "forgot password" flow and the Admin Console cannot set passwords. R
    node -e "require('bcryptjs').hash(process.env.NEW_ADMIN_PASSWORD, 12).then(console.log)"
    unset NEW_ADMIN_PASSWORD
    ```
-2. **Update the row** in the Neon SQL Editor (or `psql "$DIRECT_URL"`). Setting `passwordChangedAt` logs out every existing session of this account; `updatedAt` is maintained by Prisma, not by the database, so set it explicitly:
+2. **Update the row** in the Neon SQL Editor (or `psql "$DATABASE_URL_UNPOOLED"`). Setting `passwordChangedAt` logs out every existing session of this account; `updatedAt` is maintained by Prisma, not by the database, so set it explicitly:
    ```sql
    UPDATE "User"
    SET "passwordHash" = '<bcrypt-hash-from-step-1>',

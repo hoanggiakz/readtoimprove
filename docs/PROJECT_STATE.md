@@ -71,7 +71,7 @@
   - Context: Production serverless deployment requires resilient connection pooling to handle high-concurrency request spikes without exhausting database connections, while maintaining direct unpooled access for executing schema migrations.
   - Decision:
     1. Hosting on Vercel Edge/Serverless platform in Singapore (`sin1`).
-    2. Neon Serverless PostgreSQL with dual-connection URLs: `DATABASE_URL` (pooled via PgBouncer for Next.js runtime queries) and `DIRECT_URL` (unpooled direct connection for `prisma migrate deploy`).
+    2. Neon Serverless PostgreSQL with dual-connection URLs: `DATABASE_URL` (pooled via PgBouncer for Next.js runtime queries) and `DATABASE_URL_UNPOOLED` (unpooled direct connection for `prisma migrate deploy`; named `DIRECT_URL` until 2026-12-19, renamed to match `neon env pull` and the Neon Vercel integration).
     3. Production Node engine requirement locked to `>=20.0.0` in `package.json`.
     4. Singapore regional co-location for Vercel functions (`sin1`) and database (`ap-southeast-1`) minimizing round-trip query latency to < 35ms for Vietnam users.
     5. Instant rollback readiness via `vercel rollback` (< 30s) and Neon copy-on-write database branch snapshots.
