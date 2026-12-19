@@ -14,6 +14,29 @@ jobs:
       matrix:
         node-version: [20.x, 22.x]
 
+    # Throwaway PostgreSQL for this job only (same image as docker-compose.yml).
+    # CI never connects to a real database: `next build` prerenders `/` and
+    # `/categories` (ISR, revalidate = 60), which query the database, and the
+    # migrations of a pull request are tested here instead of on production.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: readtoimprove
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d readtoimprove"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/readtoimprove?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/readtoimprove?schema=public
+
     steps:
     - uses: actions/checkout@v4
 
@@ -27,9 +50,6 @@ jobs:
       run: npm ci
 
     - name: Generate Prisma Client
-      env:
-        DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/readtoimprove?schema=public' }}
-        DIRECT_URL: ${{ secrets.DIRECT_URL || secrets.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/readtoimprove?schema=public' }}
       run: npx prisma generate
 
     - name: Type check
@@ -38,17 +58,14 @@ jobs:
     - name: Run unit tests
       run: npm run test
 
+    # Fails the job if any migration (including a new one in this PR) does not
+    # apply cleanly to an empty database.
     - name: Apply database migrations
-      env:
-        DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        DIRECT_URL: ${{ secrets.DIRECT_URL || secrets.DATABASE_URL }}
-      run: |
-        if [ -n "$DATABASE_URL" ]; then
-          echo "Applying Prisma migrations to target database..."
-          npx prisma migrate deploy
-        else
-          echo "WARNING: DATABASE_URL secret is not set, skipping prisma migrate deploy."
-        fi
+      run: npx prisma migrate deploy
+
+    # Sample content so prerendered pages are built with real rows.
+    - name: Seed database
+      run: npx prisma db seed
 
     # The CI build is never deployed (Vercel builds its own) and AUTH_SECRET is
     # read at runtime, not inlined into the bundle, so a throwaway random value
@@ -62,7 +79,5 @@ jobs:
 
     - name: Build Next.js application
       env:
-        DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        DIRECT_URL: ${{ secrets.DIRECT_URL || secrets.DATABASE_URL }}
         NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'http://localhost:3000' }}
       run: npm run build
