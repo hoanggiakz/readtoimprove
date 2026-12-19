@@ -9,6 +9,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?style=flat-square&logo=postgresql)](https://www.postgresql.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 🌐 **Bản đang chạy:** [readtoimprove-6nal.vercel.app](https://readtoimprove-6nal.vercel.app)
 
@@ -225,3 +226,4 @@ Tài liệu kiến trúc và báo cáo từng giai đoạn nằm trong thư mụ
 
 - **Tác giả**: Hoàng Gia ([@hoanggiakz](https://github.com/hoanggiakz))
 - **Mã nguồn**: [github.com/hoanggiakz/readtoimprove](https://github.com/hoanggiakz/readtoimprove)
+- **Giấy phép**: [MIT](LICENSE)
