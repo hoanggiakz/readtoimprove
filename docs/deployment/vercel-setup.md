@@ -60,9 +60,10 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 3. Configure Project Settings:
    - **Framework Preset:** Next.js
    - **Root Directory:** `./`
-   - **Build Command:** `next build` (default)
+   - **Build Command:** `npm run build` (default; runs `prisma generate && next build`, so a cached `node_modules` never ships a stale Prisma Client)
    - **Output Directory:** `.next` (default)
    - **Install Command:** `npm ci`
+   - **Node.js Version:** 22.x. `package.json` pins `"engines": { "node": "22.x" }`, which overrides this setting; the open-ended `>=20.0.0` used before made Vercel pick the newest major (Node 26), which CI does not test.
 4. Expand **Environment Variables** and add the following keys for **Production** and **Preview**:
 
 | Variable Name | Environment | Value Description |
