@@ -12,6 +12,23 @@ import type { ActionResult } from "@/lib/actions/admin";
 
 const AI_GENERATIONS_PER_HOUR = 10;
 
+export type AiArticleResult = ActionResult<{
+  id: string;
+  slug: string;
+  vocabularyCount: number;
+  droppedVocabulary: string[];
+}> & {
+  /** Set when an article from the same source URL already exists. */
+  duplicateOf?: { id: string; slug: string; titleEn: string };
+};
+
+/** The URL as typed plus its variant with or without a trailing slash. */
+function sourceUrlVariants(url: string): string[] {
+  const trimmed = url.trim();
+  const bare = trimmed.replace(/\/+$/, "");
+  return [...new Set([trimmed, bare, `${bare}/`])];
+}
+
 async function uniqueSlug(base: string): Promise<string> {
   for (let n = 1; n <= 50; n++) {
     const candidate = n === 1 ? base : `${base}-${n}`;
@@ -22,12 +39,10 @@ async function uniqueSlug(base: string): Promise<string> {
 }
 
 /**
- * Generates a bilingual learning article from a source text with Claude and
+ * Generates a bilingual learning article from a source text with Gemini and
  * saves it as a DRAFT, so an admin always reviews it before publishing.
  */
-export async function generateAiArticleAction(
-  rawInput: unknown
-): Promise<ActionResult<{ id: string; slug: string; vocabularyCount: number; droppedVocabulary: string[] }>> {
+export async function generateAiArticleAction(rawInput: unknown): Promise<AiArticleResult> {
   const admin = await requireAdmin();
 
   const parse = aiArticleRequestSchema.safeParse(rawInput);
@@ -39,6 +54,22 @@ export async function generateAiArticleAction(
     };
   }
   const input = parse.data;
+
+  // Checked before the rate limit and the AI call, so a duplicate costs nothing.
+  if (!input.allowDuplicate) {
+    const existing = await prisma.article.findFirst({
+      where: { sourceUrl: { in: sourceUrlVariants(input.sourceUrl) } },
+      select: { id: true, slug: true, titleEn: true },
+      orderBy: { createdAt: "desc" },
+    });
+    if (existing) {
+      return {
+        success: false,
+        error: `Đã có bài viết từ nguồn này: "${existing.titleEn}".`,
+        duplicateOf: existing,
+      };
+    }
+  }
 
   const limit = await rateLimit(`ai-article:${admin.id}`, AI_GENERATIONS_PER_HOUR, 60 * 60);
   if (!limit.success) {
@@ -79,62 +110,82 @@ export async function generateAiArticleAction(
     return { success: false, error: error instanceof Error ? error.message : "AI trả về bài viết rỗng." };
   }
 
-  const slug = await uniqueSlug(draft.slugBase);
   const categoryIds = categories.filter((c) => draft.categorySlugs.includes(c.slug)).map((c) => c.id);
 
-  const article = await prisma.$transaction(
-    async (tx) => {
-      // Reuse an existing Word Bank entry when lemma and part of speech match.
-      const vocabIds: string[] = [];
-      for (const v of draft.vocabulary) {
-        const existing = await tx.vocabulary.findFirst({
-          where: {
-            normalizedLemma: v.normalizedLemma,
-            pos: v.pos ? { equals: v.pos, mode: "insensitive" } : null,
-          },
-          select: { id: true },
-        });
-        const id = existing?.id ?? (await tx.vocabulary.create({ data: v, select: { id: true } })).id;
-        vocabIds.push(id);
-      }
+  const saveDraft = async () => {
+    const slug = await uniqueSlug(draft.slugBase);
+    return prisma.$transaction(
+      async (tx) => {
+        // Reuse an existing Word Bank entry when lemma and part of speech match.
+        const vocabIds: string[] = [];
+        for (const v of draft.vocabulary) {
+          const existing = await tx.vocabulary.findFirst({
+            where: {
+              normalizedLemma: v.normalizedLemma,
+              pos: v.pos ? { equals: v.pos, mode: "insensitive" } : null,
+            },
+            select: { id: true },
+          });
+          const id = existing?.id ?? (await tx.vocabulary.create({ data: v, select: { id: true } })).id;
+          vocabIds.push(id);
+        }
 
-      return tx.article.create({
-        data: {
-          slug,
-          titleEn: draft.titleEn,
-          titleVi: draft.titleVi,
-          excerptEn: draft.excerptEn,
-          excerptVi: draft.excerptVi,
-          sourceName: input.sourceName,
-          sourceUrl: input.sourceUrl,
-          originalPublishedAt: input.originalPublishedAt ? new Date(input.originalPublishedAt) : null,
-          thumbnailUrl: input.thumbnailUrl || null,
-          videoUrl: input.videoUrl || null,
-          cefrLevel: draft.cefrLevel,
-          status: ArticleStatus.DRAFT,
-          readingTimeMinutes: draft.readingTimeMinutes,
-          categories: { create: categoryIds.map((id) => ({ category: { connect: { id } } })) },
-          sentences: {
-            create: draft.sentences.map((s, orderIndex) => ({
-              orderIndex,
-              textEn: s.textEn,
-              textVi: s.textVi,
-              vocabularies: {
-                create: s.highlights.map((h) => ({
-                  vocabularyId: vocabIds[h.vocabIndex],
-                  startOffset: h.startOffset,
-                  endOffset: h.endOffset,
-                  highlightedText: h.highlightedText,
-                })),
-              },
-            })),
+        return tx.article.create({
+          data: {
+            slug,
+            titleEn: draft.titleEn,
+            titleVi: draft.titleVi,
+            excerptEn: draft.excerptEn,
+            excerptVi: draft.excerptVi,
+            sourceName: input.sourceName,
+            sourceUrl: input.sourceUrl,
+            originalPublishedAt: input.originalPublishedAt ? new Date(input.originalPublishedAt) : null,
+            thumbnailUrl: input.thumbnailUrl || null,
+            videoUrl: input.videoUrl || null,
+            cefrLevel: draft.cefrLevel,
+            status: ArticleStatus.DRAFT,
+            readingTimeMinutes: draft.readingTimeMinutes,
+            categories: { create: categoryIds.map((id) => ({ category: { connect: { id } } })) },
+            sentences: {
+              create: draft.sentences.map((s, orderIndex) => ({
+                orderIndex,
+                textEn: s.textEn,
+                textVi: s.textVi,
+                vocabularies: {
+                  create: s.highlights.map((h) => ({
+                    vocabularyId: vocabIds[h.vocabIndex],
+                    startOffset: h.startOffset,
+                    endOffset: h.endOffset,
+                    highlightedText: h.highlightedText,
+                  })),
+                },
+              })),
+            },
           },
-        },
-        select: { id: true, slug: true },
-      });
-    },
-    { timeout: 30_000 }
-  );
+          select: { id: true, slug: true },
+        });
+      },
+      { timeout: 30_000 }
+    );
+  };
+
+  // The AI answer is the expensive part, so a failed save is retried once
+  // (a transient database error or a slug taken in the meantime).
+  let article;
+  try {
+    article = await saveDraft();
+  } catch (firstError) {
+    console.warn("Saving the AI article failed, retrying once:", firstError);
+    try {
+      article = await saveDraft();
+    } catch (error) {
+      console.error("Saving the AI article failed:", error);
+      return {
+        success: false,
+        error: "AI đã soạn xong nhưng không lưu được vào cơ sở dữ liệu. Vui lòng thử lại sau ít phút.",
+      };
+    }
+  }
 
   await logAudit({
     userId: admin.id,

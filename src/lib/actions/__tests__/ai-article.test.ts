@@ -11,7 +11,7 @@ const { mockPrisma, mockGenerate, mockRateLimit } = vi.hoisted(() => {
     mockPrisma: {
       tx,
       category: { findMany: vi.fn() },
-      article: { findUnique: vi.fn() },
+      article: { findUnique: vi.fn(), findFirst: vi.fn() },
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     },
     mockGenerate: vi.fn(),
@@ -33,6 +33,7 @@ vi.mock("@/lib/ai/generate-article", async () => {
 
 import { generateAiArticleAction } from "@/lib/actions/ai-article";
 import { AiGenerationError } from "@/lib/ai/generate-article";
+import { logAudit } from "@/lib/security";
 
 const validInput = {
   sourceName: "VnExpress International",
@@ -73,6 +74,8 @@ describe("generateAiArticleAction", () => {
     mockRateLimit.mockResolvedValue({ success: true });
     mockPrisma.category.findMany.mockResolvedValue([{ id: "cat-econ", slug: "economy", nameEn: "Economy" }]);
     mockPrisma.article.findUnique.mockResolvedValue(null);
+    mockPrisma.article.findFirst.mockResolvedValue(null);
+    mockPrisma.$transaction.mockImplementation((fn: (t: typeof mockPrisma.tx) => unknown) => fn(mockPrisma.tx));
     mockPrisma.tx.vocabulary.findFirst.mockResolvedValue(null);
     mockPrisma.tx.vocabulary.create.mockResolvedValue({ id: "vocab-new" });
     mockPrisma.tx.article.create.mockImplementation((args: { data: { slug: string } }) =>
@@ -120,6 +123,50 @@ describe("generateAiArticleAction", () => {
     expect(data.sentences.create[0].vocabularies.create).toEqual([
       { vocabularyId: "vocab-new", startOffset: 13, endOffset: 21, highlightedText: "attracts" },
     ]);
+  });
+
+  it("stops before the AI call when the source URL was already used", async () => {
+    const existing = { id: "art-old", slug: "old-article", titleEn: "Old article" };
+    mockPrisma.article.findFirst.mockResolvedValue(existing);
+
+    const result = await generateAiArticleAction({ ...validInput, sourceUrl: `${validInput.sourceUrl}/` });
+
+    expect(result).toMatchObject({ success: false, duplicateOf: existing });
+    expect(mockPrisma.article.findFirst.mock.calls[0][0].where.sourceUrl.in).toContain(validInput.sourceUrl);
+    expect(mockRateLimit).not.toHaveBeenCalled();
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it("creates another article from the same source once the admin confirms", async () => {
+    mockPrisma.article.findFirst.mockResolvedValue({ id: "art-old", slug: "old-article", titleEn: "Old article" });
+
+    const result = await generateAiArticleAction({ ...validInput, allowDuplicate: true });
+
+    expect(result.success).toBe(true);
+    expect(mockPrisma.article.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed save once and keeps the AI answer", async () => {
+    mockPrisma.$transaction.mockRejectedValueOnce(new Error("connection reset"));
+
+    const result = await generateAiArticleAction(validInput);
+
+    expect(result.success).toBe(true);
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a readable error when the save keeps failing", async () => {
+    mockPrisma.$transaction.mockRejectedValue(new Error("database down"));
+
+    const result = await generateAiArticleAction(validInput);
+
+    expect(result).toEqual({
+      success: false,
+      error: "AI đã soạn xong nhưng không lưu được vào cơ sở dữ liệu. Vui lòng thử lại sau ít phút.",
+    });
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(logAudit).not.toHaveBeenCalled();
   });
 
   it("reuses an existing Word Bank entry and avoids a taken slug", async () => {
