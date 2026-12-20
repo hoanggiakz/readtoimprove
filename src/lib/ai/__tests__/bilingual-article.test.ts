@@ -159,10 +159,13 @@ describe("buildUserPrompt", () => {
       sourceText: "Body text",
       targetLevel: "B1",
       editorNotes: "Focus on young savers",
-      categories: [{ slug: "finance", nameEn: "Finance" }],
+      categories: [
+        { slug: "finance", nameEn: "Finance" },
+        { slug: "food", nameEn: "Food", description: "Món ăn" },
+      ],
     });
     expect(prompt).toContain("<source_article>\nBody text\n</source_article>");
-    expect(prompt).toContain("- finance (Finance)");
+    expect(prompt).toContain("- finance (Finance)\n- food (Food): Món ăn\n");
     expect(prompt).toContain("Focus on young savers");
     expect(prompt).toMatch(/^Target level: B1/);
   });

@@ -149,7 +149,7 @@ Cổng `5433` trên máy được dùng để tránh xung đột với PostgreSQ
 npx prisma migrate deploy
 npx prisma db seed
 ```
-Dữ liệu mẫu gồm 5 chuyên mục, 3 bài báo song ngữ và 18 từ vựng, cùng hai tài khoản:
+Dữ liệu mẫu gồm 11 chuyên mục, 3 bài báo song ngữ và 18 từ vựng, cùng hai tài khoản:
 - 🧑‍🎓 **Học viên**: `learner@example.com` / `Learner2026!Password`
 - 🛡️ **Admin**: lấy `ADMIN_EMAIL` và `ADMIN_INITIAL_PASSWORD` trong `.env`
 

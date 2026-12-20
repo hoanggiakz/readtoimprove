@@ -54,8 +54,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     }));
 
-    // 3. Public Categories
+    // 3. Public Categories. Empty ones are left out: their pages have nothing to index yet.
     const categories = await prisma.category.findMany({
+      where: {
+        articles: {
+          some: { article: { status: 'PUBLISHED', publishedAt: { lte: new Date() } } },
+        },
+      },
       select: {
         slug: true,
         updatedAt: true,
