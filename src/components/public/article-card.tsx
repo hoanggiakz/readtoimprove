@@ -93,13 +93,17 @@ export function ArticleCard({ article, priority = false, searchQuery }: ArticleC
         </p>
 
         {/* Excerpt */}
+        {/* flex-1 sits on the wrapper: on the clamped paragraph it would stretch the box past
+            two lines and show the clamped-away text. */}
         {(article.excerptEn || article.excerptVi) && (
-          <p className="text-sm text-foreground/80 line-clamp-2 mb-4 flex-1">
-            <SearchHighlight
-              text={article.excerptEn || article.excerptVi || ''}
-              query={searchQuery}
-            />
-          </p>
+          <div className="mb-4 flex-1">
+            <p className="text-sm text-foreground/80 line-clamp-2">
+              <SearchHighlight
+                text={article.excerptEn || article.excerptVi || ''}
+                query={searchQuery}
+              />
+            </p>
+          </div>
         )}
 
         {/* Footer Meta */}
