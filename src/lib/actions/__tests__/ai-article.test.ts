@@ -50,8 +50,8 @@ const aiOutput: AiArticleOutput = {
   cefrLevel: "B2",
   categorySlugs: ["economy"],
   sentences: [
-    { textEn: "Free parking attracts many families.", textVi: "Bãi đỗ xe miễn phí thu hút nhiều gia đình." },
-    { textEn: "Shoppers also enjoy rest areas.", textVi: "Người mua sắm cũng thích khu nghỉ ngơi." },
+    { textEn: "Free parking attracts many families.", textVi: "Bãi đỗ xe miễn phí thu hút nhiều gia đình.", startsParagraph: true },
+    { textEn: "Shoppers also enjoy rest areas.", textVi: "Người mua sắm cũng thích khu nghỉ ngơi.", startsParagraph: false },
   ],
   vocabulary: [
     {

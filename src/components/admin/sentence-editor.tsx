@@ -7,10 +7,12 @@ import {
   updateSentenceAction,
   deleteSentenceAction,
   reorderSentencesAction,
+  setParagraphStartAction,
   untagSentenceVocabularyAction,
 } from "@/lib/actions/admin";
 import { VocabularyTagModal } from "@/components/admin/vocabulary-tag-modal";
 import { CefrBadge } from "@/components/ui/cefr-badge";
+import { keepBreaksInPlace, removeSentence } from "@/lib/paragraphs";
 import { Button } from "@/components/ui/button";
 import {
   Plus,
@@ -23,6 +25,7 @@ import {
   Tag,
   AlertCircle,
   Sparkles,
+  Pilcrow,
 } from "lucide-react";
 
 interface SentenceVocabularyItem {
@@ -42,6 +45,7 @@ interface SentenceVocabularyItem {
 interface SentenceItem {
   id: string;
   orderIndex: number;
+  startsParagraph: boolean;
   textEn: string;
   textVi: string;
   vocabularies: SentenceVocabularyItem[];
@@ -76,6 +80,7 @@ export function SentenceEditor({
   // New sentence state
   const [newTextEn, setNewTextEn] = React.useState("");
   const [newTextVi, setNewTextVi] = React.useState("");
+  const [newStartsParagraph, setNewStartsParagraph] = React.useState(false);
 
   // Inline editing state
   const [editingSentenceId, setEditingSentenceId] = React.useState<string | null>(null);
@@ -104,6 +109,7 @@ export function SentenceEditor({
         orderIndex: sentences.length,
         textEn: newTextEn.trim(),
         textVi: newTextVi.trim(),
+        startsParagraph: newStartsParagraph,
       });
 
       if (result.success && result.data) {
@@ -114,11 +120,13 @@ export function SentenceEditor({
             orderIndex: prev.length,
             textEn: newTextEn.trim(),
             textVi: newTextVi.trim(),
+            startsParagraph: newStartsParagraph,
             vocabularies: [],
           },
         ]);
         setNewTextEn("");
         setNewTextVi("");
+        setNewStartsParagraph(false);
       } else {
         setErrorMessage(result.error || "Không thể thêm câu mới.");
       }
@@ -162,10 +170,7 @@ export function SentenceEditor({
     startTransition(async () => {
       const result = await deleteSentenceAction(sentenceId);
       if (result.success) {
-        setSentences((prev) => {
-          const filtered = prev.filter((s) => s.id !== sentenceId);
-          return filtered.map((s, idx) => ({ ...s, orderIndex: idx }));
-        });
+        setSentences((prev) => removeSentence(prev, sentenceId).map((s, idx) => ({ ...s, orderIndex: idx })));
       } else {
         setErrorMessage(result.error || "Lỗi xóa câu.");
       }
@@ -181,7 +186,7 @@ export function SentenceEditor({
     newSentences.splice(targetIndex, 0, moved);
 
     // Update local state first for instant UI response
-    const reindexed = newSentences.map((s, idx) => ({ ...s, orderIndex: idx }));
+    const reindexed = keepBreaksInPlace(sentences, newSentences).map((s, idx) => ({ ...s, orderIndex: idx }));
     setSentences(reindexed);
 
     // Persist reorder to database in atomic transaction
@@ -194,6 +199,19 @@ export function SentenceEditor({
 
       if (!result.success) {
         setErrorMessage(result.error || "Lỗi sắp xếp câu.");
+      }
+    });
+  };
+
+  const handleToggleParagraph = (sentence: SentenceItem) => {
+    const startsParagraph = !sentence.startsParagraph;
+    setErrorMessage(null);
+    startTransition(async () => {
+      const result = await setParagraphStartAction({ id: sentence.id, startsParagraph });
+      if (result.success) {
+        setSentences((prev) => prev.map((s) => (s.id === sentence.id ? { ...s, startsParagraph } : s)));
+      } else {
+        setErrorMessage(result.error || "Lỗi ngắt đoạn.");
       }
     });
   };
@@ -244,10 +262,15 @@ export function SentenceEditor({
         ) : (
           sentences.map((sentence, index) => {
             const isEditing = editingSentenceId === sentence.id;
+            const opensParagraph = index === 0 || sentence.startsParagraph;
+            const paragraphNumber = sentences.slice(1, index + 1).filter((s) => s.startsParagraph).length + 1;
 
             return (
+              <React.Fragment key={sentence.id}>
+              {opensParagraph && (
+                <h2 className="pt-2 text-xs font-semibold text-slate-300">Đoạn {paragraphNumber}</h2>
+              )}
               <div
-                key={sentence.id}
                 className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 transition-colors hover:border-slate-700"
               >
                 {/* Sentence Header & Action Controls */}
@@ -262,6 +285,18 @@ export function SentenceEditor({
                   </div>
 
                   <div className="flex items-center gap-1">
+                    {index > 0 && (
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => handleToggleParagraph(sentence)}
+                        className="mr-1 flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-30"
+                      >
+                        <Pilcrow className="h-3 w-3" />
+                        <span>{sentence.startsParagraph ? "Gộp vào đoạn trên" : "Tách đoạn từ đây"}</span>
+                      </button>
+                    )}
+
                     {/* Reorder Buttons */}
                     <button
                       type="button"
@@ -399,6 +434,7 @@ export function SentenceEditor({
                   </div>
                 )}
               </div>
+              </React.Fragment>
             );
           })
         )}
@@ -440,7 +476,16 @@ export function SentenceEditor({
             />
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={newStartsParagraph}
+                onChange={(e) => setNewStartsParagraph(e.target.checked)}
+                className="h-4 w-4 accent-emerald-500"
+              />
+              <span>Bắt đầu đoạn mới</span>
+            </label>
             <Button
               type="submit"
               disabled={isPending || !newTextEn.trim() || !newTextVi.trim()}

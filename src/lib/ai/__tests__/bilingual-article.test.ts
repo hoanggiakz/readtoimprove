@@ -33,8 +33,8 @@ function output(overrides: Partial<AiArticleOutput> = {}): AiArticleOutput {
     cefrLevel: "B2",
     categorySlugs: ["finance", "made-up"],
     sentences: [
-      { textEn: "Many young people wait for big savings before they invest.", textVi: "Nhiều người trẻ chờ có khoản tiết kiệm lớn rồi mới đầu tư." },
-      { textEn: "Experts say compound interest rewards an early start.", textVi: "Chuyên gia nói lãi kép có lợi cho người bắt đầu sớm." },
+      { textEn: "Many young people wait for big savings before they invest.", textVi: "Nhiều người trẻ chờ có khoản tiết kiệm lớn rồi mới đầu tư.", startsParagraph: true },
+      { textEn: "Experts say compound interest rewards an early start.", textVi: "Chuyên gia nói lãi kép có lợi cho người bắt đầu sớm.", startsParagraph: false },
     ],
     vocabulary: [vocab({})],
     ...overrides,
@@ -132,8 +132,22 @@ describe("buildArticleDraft", () => {
     expect(draft.slugBase).toBe("why-waiting-for-big-savings-can-cost-you");
   });
 
+  it("keeps paragraph breaks, also when the sentence that opened one is dropped", () => {
+    const line = (textEn: string, startsParagraph: boolean) => ({ textEn, textVi: textEn && "x", startsParagraph });
+    const draft = buildArticleDraft(
+      output({ sentences: [line("A.", false), line("B.", false), line("", true), line("C.", false), line("D.", false)] }),
+      []
+    );
+    expect(draft.sentences.map((s) => [s.textEn, s.startsParagraph])).toEqual([
+      ["A.", true],
+      ["B.", false],
+      ["C.", true],
+      ["D.", false],
+    ]);
+  });
+
   it("rejects an answer without any usable sentence", () => {
-    expect(() => buildArticleDraft(output({ sentences: [{ textEn: " ", textVi: "x" }] }), [])).toThrow();
+    expect(() => buildArticleDraft(output({ sentences: [{ textEn: " ", textVi: "x", startsParagraph: true }] }), [])).toThrow();
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import React from "react";
-import type { SentenceDTO } from "@/components/reader/bilingual-sentence-item";
+import type { SentenceDTO } from "@/components/reader/bilingual-paragraph";
 import { BilingualSentenceList } from "@/components/reader/bilingual-sentence-list";
 import type { VocabularyDetailDTO } from "@/lib/sentence-slicer";
 import { collectWordBank } from "@/lib/word-bank";
@@ -36,6 +36,7 @@ const sentences: SentenceDTO[] = [
   {
     id: "s1",
     orderIndex: 0,
+    startsParagraph: true,
     textEn: "inflation hits the budget",
     textVi: "Lạm phát ảnh hưởng ngân sách",
     vocabularies: [highlight(19, budget), highlight(0, inflation)],
@@ -43,6 +44,7 @@ const sentences: SentenceDTO[] = [
   {
     id: "s2",
     orderIndex: 1,
+    startsParagraph: false,
     textEn: "inflation slows",
     textVi: "Lạm phát chậm lại",
     vocabularies: [highlight(0, inflation)],

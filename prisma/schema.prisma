@@ -133,6 +133,9 @@ model Sentence {
   textEn     String
   textVi     String
 
+  // True when this sentence opens a new paragraph. The first sentence always does.
+  startsParagraph Boolean @default(false)
+
   article      Article              @relation(fields: [articleId], references: [id], onDelete: Cascade)
   vocabularies SentenceVocabulary[]
 

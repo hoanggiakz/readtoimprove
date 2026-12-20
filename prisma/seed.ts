@@ -496,6 +496,7 @@ async function main() {
         data: {
           articleId: article.id,
           orderIndex: orderIndex,
+          startsParagraph: i % 2 === 0,
           textEn: sDef.textEn,
           textVi: sDef.textVi,
         },

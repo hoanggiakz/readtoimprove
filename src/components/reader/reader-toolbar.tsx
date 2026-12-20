@@ -51,7 +51,7 @@ export function ReaderToolbar({
               ? 'bg-primary text-primary-foreground border-primary font-semibold shadow-xs'
               : 'bg-card text-foreground/80 border-border hover:bg-muted/70'
           )}
-          title="Luôn hiển thị bản dịch tiếng Việt bên dưới mỗi câu"
+          title="Luôn hiển thị bản dịch tiếng Việt bên dưới mỗi đoạn"
         >
           <Eye className="w-3.5 h-3.5" />
           <span className="sm:hidden">Hiện dịch</span>
@@ -69,11 +69,10 @@ export function ReaderToolbar({
               ? 'bg-primary text-primary-foreground border-primary font-semibold shadow-xs'
               : 'bg-card text-foreground/80 border-border hover:bg-muted/70'
           )}
-          title="Rê chuột, bấm vào câu hoặc chạm để mở bản dịch tiếng Việt"
+          title="Bấm “Hiển thị tiếng Việt” dưới từng đoạn để mở bản dịch"
         >
           <MousePointerClick className="w-3.5 h-3.5" />
-          <span className="sm:hidden">Chạm</span>
-          <span className="hidden sm:inline">Rê chuột / Chạm</span>
+          <span>Từng đoạn</span>
         </button>
 
         {/* Mode: HIDE */}

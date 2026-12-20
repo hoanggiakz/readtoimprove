@@ -151,6 +151,7 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
                 orderIndex,
                 textEn: s.textEn,
                 textVi: s.textVi,
+                startsParagraph: s.startsParagraph,
                 vocabularies: {
                   create: s.highlights.map((h) => ({
                     vocabularyId: vocabIds[h.vocabIndex],

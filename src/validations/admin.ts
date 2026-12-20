@@ -51,6 +51,7 @@ export const sentenceInputSchema = z.object({
   orderIndex: z.coerce.number().int().min(0, "Thứ tự câu phải >= 0"),
   textEn: z.string().min(1, "Câu tiếng Anh không được để trống").max(2000),
   textVi: z.string().min(1, "Bản dịch tiếng Việt không được để trống").max(2000),
+  startsParagraph: z.boolean().default(false),
 });
 
 export type SentenceInput = z.infer<typeof sentenceInputSchema>;
@@ -59,6 +60,11 @@ export const sentenceUpdateSchema = z.object({
   id: z.string().min(1, "ID câu không hợp lệ"),
   textEn: z.string().min(1, "Câu tiếng Anh không được để trống").max(2000),
   textVi: z.string().min(1, "Bản dịch tiếng Việt không được để trống").max(2000),
+});
+
+export const sentenceParagraphSchema = z.object({
+  id: z.string().min(1, "ID câu không hợp lệ"),
+  startsParagraph: z.boolean(),
 });
 
 export const sentenceReorderSchema = z.object({
