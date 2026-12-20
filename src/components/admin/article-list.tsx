@@ -15,6 +15,7 @@ import {
   Trash2,
   AlertCircle,
   Clock,
+  Sparkles,
 } from "lucide-react";
 
 interface ArticleListItem {
@@ -165,12 +166,20 @@ export function ArticleList({ initialArticles }: ArticleListProps) {
           </p>
         </div>
 
-        <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
-          <Link href="/secure-console-x7/articles/new">
-            <Plus className="h-4 w-4" />
-            <span>Tạo bài viết mới</span>
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" variant="outline" className="gap-1.5 border-sky-500/40 text-sky-300 hover:bg-sky-500/10 font-medium">
+            <Link href="/secure-console-x7/articles/generate">
+              <Sparkles className="h-4 w-4" />
+              <span>Tạo bằng AI</span>
+            </Link>
+          </Button>
+          <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
+            <Link href="/secure-console-x7/articles/new">
+              <Plus className="h-4 w-4" />
+              <span>Tạo bài viết mới</span>
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {/* Error Alert */}

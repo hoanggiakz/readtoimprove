@@ -1,0 +1,166 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { ArticleStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireAdmin, logAudit } from "@/lib/security";
+import { rateLimit } from "@/lib/rate-limit";
+import { buildArticleDraft } from "@/lib/ai/bilingual-article";
+import { AiGenerationError, generateBilingualArticle } from "@/lib/ai/generate-article";
+import { aiArticleRequestSchema } from "@/validations/ai-article";
+import type { ActionResult } from "@/lib/actions/admin";
+
+const AI_GENERATIONS_PER_HOUR = 10;
+
+async function uniqueSlug(base: string): Promise<string> {
+  for (let n = 1; n <= 50; n++) {
+    const candidate = n === 1 ? base : `${base}-${n}`;
+    const taken = await prisma.article.findUnique({ where: { slug: candidate }, select: { id: true } });
+    if (!taken) return candidate;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}
+
+/**
+ * Generates a bilingual learning article from a source text with Claude and
+ * saves it as a DRAFT, so an admin always reviews it before publishing.
+ */
+export async function generateAiArticleAction(
+  rawInput: unknown
+): Promise<ActionResult<{ id: string; slug: string; vocabularyCount: number; droppedVocabulary: string[] }>> {
+  const admin = await requireAdmin();
+
+  const parse = aiArticleRequestSchema.safeParse(rawInput);
+  if (!parse.success) {
+    return {
+      success: false,
+      error: "Dữ liệu đầu vào không hợp lệ",
+      errors: parse.error.flatten().fieldErrors,
+    };
+  }
+  const input = parse.data;
+
+  const limit = await rateLimit(`ai-article:${admin.id}`, AI_GENERATIONS_PER_HOUR, 60 * 60);
+  if (!limit.success) {
+    return {
+      success: false,
+      error: `Bạn đã tạo ${AI_GENERATIONS_PER_HOUR} bài bằng AI trong một giờ qua. Vui lòng thử lại sau.`,
+    };
+  }
+
+  const categories = await prisma.category.findMany({
+    select: { id: true, slug: true, nameEn: true },
+    orderBy: { orderIndex: "asc" },
+  });
+
+  let result;
+  try {
+    result = await generateBilingualArticle({
+      sourceName: input.sourceName,
+      sourceUrl: input.sourceUrl,
+      sourceText: input.sourceText,
+      targetLevel: input.targetLevel,
+      editorNotes: input.editorNotes,
+      categories: categories.map(({ slug, nameEn }) => ({ slug, nameEn })),
+    });
+  } catch (error) {
+    if (error instanceof AiGenerationError) return { success: false, error: error.message };
+    console.error("AI article generation failed:", error);
+    return { success: false, error: "Không gọi được dịch vụ AI. Vui lòng thử lại." };
+  }
+
+  let draft;
+  try {
+    draft = buildArticleDraft(
+      result.output,
+      categories.map((c) => c.slug)
+    );
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : "AI trả về bài viết rỗng." };
+  }
+
+  const slug = await uniqueSlug(draft.slugBase);
+  const categoryIds = categories.filter((c) => draft.categorySlugs.includes(c.slug)).map((c) => c.id);
+
+  const article = await prisma.$transaction(
+    async (tx) => {
+      // Reuse an existing Word Bank entry when lemma and part of speech match.
+      const vocabIds: string[] = [];
+      for (const v of draft.vocabulary) {
+        const existing = await tx.vocabulary.findFirst({
+          where: {
+            normalizedLemma: v.normalizedLemma,
+            pos: v.pos ? { equals: v.pos, mode: "insensitive" } : null,
+          },
+          select: { id: true },
+        });
+        const id = existing?.id ?? (await tx.vocabulary.create({ data: v, select: { id: true } })).id;
+        vocabIds.push(id);
+      }
+
+      return tx.article.create({
+        data: {
+          slug,
+          titleEn: draft.titleEn,
+          titleVi: draft.titleVi,
+          excerptEn: draft.excerptEn,
+          excerptVi: draft.excerptVi,
+          sourceName: input.sourceName,
+          sourceUrl: input.sourceUrl,
+          originalPublishedAt: input.originalPublishedAt ? new Date(input.originalPublishedAt) : null,
+          thumbnailUrl: input.thumbnailUrl || null,
+          videoUrl: input.videoUrl || null,
+          cefrLevel: draft.cefrLevel,
+          status: ArticleStatus.DRAFT,
+          readingTimeMinutes: draft.readingTimeMinutes,
+          categories: { create: categoryIds.map((id) => ({ category: { connect: { id } } })) },
+          sentences: {
+            create: draft.sentences.map((s, orderIndex) => ({
+              orderIndex,
+              textEn: s.textEn,
+              textVi: s.textVi,
+              vocabularies: {
+                create: s.highlights.map((h) => ({
+                  vocabularyId: vocabIds[h.vocabIndex],
+                  startOffset: h.startOffset,
+                  endOffset: h.endOffset,
+                  highlightedText: h.highlightedText,
+                })),
+              },
+            })),
+          },
+        },
+        select: { id: true, slug: true },
+      });
+    },
+    { timeout: 30_000 }
+  );
+
+  await logAudit({
+    userId: admin.id,
+    action: "ARTICLE_AI_GENERATED",
+    entity: "Article",
+    entityId: article.id,
+    details: {
+      slug: article.slug,
+      sourceUrl: input.sourceUrl,
+      targetLevel: input.targetLevel,
+      model: result.model,
+      inputTokens: result.inputTokens,
+      outputTokens: result.outputTokens,
+      sentences: draft.sentences.length,
+      vocabulary: draft.vocabulary.length,
+    },
+  });
+
+  revalidatePath("/secure-console-x7/articles");
+  return {
+    success: true,
+    data: {
+      id: article.id,
+      slug: article.slug,
+      vocabularyCount: draft.vocabulary.length,
+      droppedVocabulary: draft.droppedVocabulary,
+    },
+  };
+}
