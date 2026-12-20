@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Sparkles } from "lucide-react";
-import { generateAiArticleAction } from "@/lib/actions/ai-article";
+import { generateAiArticleAction, type AiArticleResult } from "@/lib/actions/ai-article";
 import { Button } from "@/components/ui/button";
 
 const LEVELS = [
@@ -18,7 +18,11 @@ const MAX_SOURCE = 40000;
 const inputClass =
   "w-full rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none";
 
-type Generated = { id: string; slug: string; vocabularyCount: number; droppedVocabulary: string[] };
+type Generated = NonNullable<AiArticleResult["data"]>;
+type Duplicate = NonNullable<AiArticleResult["duplicateOf"]>;
+
+const CONNECTION_ERROR =
+  "Mất kết nối với máy chủ hoặc quá thời gian chờ (tối đa 5 phút). Bài có thể vẫn đã được lưu: hãy kiểm tra danh sách bài viết trước khi thử lại.";
 
 export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) {
   const [sourceName, setSourceName] = React.useState("VnExpress International");
@@ -35,6 +39,7 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string[]>>({});
   const [generated, setGenerated] = React.useState<Generated | null>(null);
+  const [duplicateOf, setDuplicateOf] = React.useState<Duplicate | null>(null);
 
   React.useEffect(() => {
     if (!isPending) return;
@@ -45,31 +50,46 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
 
   const sourceLength = sourceText.trim().length;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = (allowDuplicate: boolean) => {
     setErrorMessage(null);
     setFieldErrors({});
     setGenerated(null);
+    setDuplicateOf(null);
 
     startTransition(async () => {
-      const result = await generateAiArticleAction({
-        sourceName,
-        sourceUrl,
-        sourceText,
-        targetLevel,
-        editorNotes: editorNotes || null,
-        originalPublishedAt: publishedDate ? new Date(`${publishedDate}T00:00:00+07:00`).toISOString() : null,
-        thumbnailUrl,
-        videoUrl,
-      });
+      let result: AiArticleResult;
+      try {
+        result = await generateAiArticleAction({
+          sourceName,
+          sourceUrl,
+          sourceText,
+          targetLevel,
+          editorNotes: editorNotes || null,
+          originalPublishedAt: publishedDate ? new Date(`${publishedDate}T00:00:00+07:00`).toISOString() : null,
+          thumbnailUrl,
+          videoUrl,
+          allowDuplicate,
+        });
+      } catch {
+        // The request itself failed: network loss or the 5-minute function limit.
+        setErrorMessage(CONNECTION_ERROR);
+        return;
+      }
 
       if (result.success && result.data) {
         setGenerated(result.data);
+      } else if (result.duplicateOf) {
+        setDuplicateOf(result.duplicateOf);
       } else {
         setErrorMessage(result.error || "Không tạo được bài viết.");
         setFieldErrors(result.errors || {});
       }
     });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submit(false);
   };
 
   const fieldError = (name: string) =>
@@ -99,6 +119,32 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
         <div role="alert" className="flex items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300">
           <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
           <span>{errorMessage}</span>
+        </div>
+      )}
+
+      {duplicateOf && (
+        <div role="alert" className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <span>
+              Đã có bài viết từ URL nguồn này: <strong className="font-semibold">{duplicateOf.titleEn}</strong>. Chưa gọi
+              AI và chưa tính lượt.
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm" variant="outline" className="border-slate-700 text-slate-300">
+              <Link href={`/secure-console-x7/articles/${duplicateOf.id}/edit`}>Mở bài hiện có</Link>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => submit(true)}
+              disabled={isPending}
+              className="bg-amber-600 text-white hover:bg-amber-500"
+            >
+              Vẫn tạo bài mới
+            </Button>
+          </div>
         </div>
       )}
 
@@ -148,7 +194,10 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
               id="ai-source-url"
               type="url"
               value={sourceUrl}
-              onChange={(e) => setSourceUrl(e.target.value)}
+              onChange={(e) => {
+                setSourceUrl(e.target.value);
+                setDuplicateOf(null);
+              }}
               required
               placeholder="https://e.vnexpress.net/news/..."
               className={inputClass}

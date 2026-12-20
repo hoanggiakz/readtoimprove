@@ -180,6 +180,19 @@ export function findWholeWord(text: string, word: string) {
   );
 }
 
+/**
+ * Lower-cases a Word Bank entry that is only capitalised because it starts a
+ * sentence ("In return" becomes "in return"), keeping acronyms such as "AI".
+ */
+export function normalizeWordCase(word: string, lemma: string): string {
+  const first = word.charAt(0);
+  const rest = word.slice(1);
+  const restIsAllCaps = /\p{Lu}/u.test(rest) && rest === rest.toUpperCase();
+  const lemmaIsLower = lemma.charAt(0) === lemma.charAt(0).toLowerCase();
+  if (first !== first.toUpperCase() || restIsAllCaps || !lemmaIsLower) return word;
+  return first.toLowerCase() + rest;
+}
+
 const overlaps = (a: { startOffset: number; endOffset: number }, b: { startOffset: number; endOffset: number }) =>
   a.startOffset < b.endOffset && b.startOffset < a.endOffset;
 
@@ -228,7 +241,7 @@ export function buildArticleDraft(output: AiArticleOutput, knownCategorySlugs: s
 
     seenLemmas.add(lemma);
     vocabulary.push({
-      word: clip(word, 100),
+      word: clip(normalizeWordCase(word, lemma), 100),
       normalizedLemma: clip(lemma, 100),
       ipa: item.ipa.trim() ? clip(item.ipa, 100) : null,
       pos: item.pos.trim() ? clip(item.pos, 50) : null,

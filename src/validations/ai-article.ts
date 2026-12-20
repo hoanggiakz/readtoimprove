@@ -13,6 +13,8 @@ export const aiArticleRequestSchema = z.object({
   originalPublishedAt: z.string().datetime({ offset: true }).optional().nullable(),
   thumbnailUrl: z.string().trim().url("URL ảnh không hợp lệ").max(500).optional().nullable().or(z.literal("")),
   videoUrl: z.string().trim().url("URL video không hợp lệ").max(500).optional().nullable().or(z.literal("")),
+  /** Set after the admin confirms they want another article from the same source URL. */
+  allowDuplicate: z.boolean().optional().default(false),
 });
 
 export type AiArticleRequest = z.infer<typeof aiArticleRequestSchema>;

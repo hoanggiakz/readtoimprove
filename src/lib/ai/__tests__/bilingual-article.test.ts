@@ -4,6 +4,7 @@ import {
   buildArticleDraft,
   buildUserPrompt,
   findWholeWord,
+  normalizeWordCase,
   slugify,
   type AiArticleOutput,
 } from "@/lib/ai/bilingual-article";
@@ -58,7 +59,30 @@ describe("findWholeWord", () => {
   });
 });
 
+describe("normalizeWordCase", () => {
+  it("lower-cases a word capitalised only because it starts a sentence", () => {
+    expect(normalizeWordCase("In return", "in return")).toBe("in return");
+    expect(normalizeWordCase("Savings", "saving")).toBe("savings");
+  });
+
+  it("keeps acronyms, proper lemmas and words that are already lower case", () => {
+    expect(normalizeWordCase("AI", "ai")).toBe("AI");
+    expect(normalizeWordCase("GDP", "gdp")).toBe("GDP");
+    expect(normalizeWordCase("Tết", "Tết")).toBe("Tết");
+    expect(normalizeWordCase("compound interest", "compound interest")).toBe("compound interest");
+  });
+});
+
 describe("buildArticleDraft", () => {
+  it("stores the Word Bank word without sentence-start capitals but highlights the exact text", () => {
+    const draft = buildArticleDraft(
+      output({ vocabulary: [vocab({ sentenceIndex: 0, word: "Many young people", lemma: "many young people" })] }),
+      []
+    );
+    expect(draft.vocabulary[0].word).toBe("many young people");
+    expect(draft.sentences[0].highlights[0].highlightedText).toBe("Many young people");
+  });
+
   it("places each Word Bank entry at exact offsets in its sentence", () => {
     const draft = buildArticleDraft(output(), ["finance"]);
     const [h] = draft.sentences[0].highlights;
