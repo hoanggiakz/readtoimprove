@@ -263,6 +263,14 @@ export async function changePasswordAction(formData: FormData): Promise<ActionRe
     };
   }
 
+  // Accounts created with Google have no password to change.
+  if (!user.passwordHash) {
+    return {
+      success: false,
+      message: "Tài khoản này đăng nhập bằng Google và chưa có mật khẩu.",
+    };
+  }
+
   const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!isCurrentPasswordValid) {
     await logAudit({

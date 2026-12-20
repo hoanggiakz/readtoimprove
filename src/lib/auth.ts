@@ -80,18 +80,23 @@ export function isIssuedBeforePasswordChange(
   return iat < Math.floor(passwordChangedAt.getTime() / 1000);
 }
 
+/** Options of the session cookie, shared with route handlers that set it on a response. */
+export function sessionCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: SESSION_DURATION_SECONDS,
+  };
+}
+
 /**
  * Sets the secure HTTP-only session cookie.
  */
 export async function setSessionCookie(token: string): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_DURATION_SECONDS,
-  });
+  cookieStore.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
 }
 
 /**

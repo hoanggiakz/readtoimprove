@@ -37,7 +37,7 @@ async function runAuthVerification() {
     if (!admin) {
       admin = await prisma.user.findFirst({ where: { role: Role.ADMIN } });
     }
-    const isPassValid = admin ? await bcrypt.compare(adminPassword, admin.passwordHash) : false;
+    const isPassValid = admin?.passwordHash ? await bcrypt.compare(adminPassword, admin.passwordHash) : false;
 
     const token = isPassValid
       ? await signSessionToken({ id: admin!.id, email: admin!.email, name: admin!.name, role: admin!.role })
@@ -58,7 +58,7 @@ async function runAuthVerification() {
   // TC-AUTH-02: Learner Authentication
   try {
     const learner = await prisma.user.findUnique({ where: { email: testUserEmail } });
-    const isPassValid = learner ? await bcrypt.compare(testUserPassword, learner.passwordHash) : false;
+    const isPassValid = learner?.passwordHash ? await bcrypt.compare(testUserPassword, learner.passwordHash) : false;
     const token = isPassValid
       ? await signSessionToken({ id: learner!.id, email: learner!.email, name: learner!.name, role: learner!.role })
       : "";
@@ -78,7 +78,7 @@ async function runAuthVerification() {
   // TC-AUTH-03: Invalid Password Rejection
   try {
     const admin = await prisma.user.findUnique({ where: { email: adminEmail } });
-    const isPassValid = admin ? await bcrypt.compare("WrongPassword123!", admin.passwordHash) : false;
+    const isPassValid = admin?.passwordHash ? await bcrypt.compare("WrongPassword123!", admin.passwordHash) : false;
 
     const passed = !isPassValid;
     recordResult(

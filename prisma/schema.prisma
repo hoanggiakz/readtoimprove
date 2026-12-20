@@ -32,7 +32,8 @@ enum CefrLevel {
 model User {
   id                String                @id @default(cuid())
   email             String                @unique
-  passwordHash      String
+  /// Null for accounts created with Google that never set a password.
+  passwordHash      String?
   name              String
   role              Role                  @default(USER)
   avatarUrl         String?
@@ -40,6 +41,8 @@ model User {
   emailVerified     DateTime?
   /// Set on every password change; sessions issued before it are rejected.
   passwordChangedAt DateTime?
+  /// Google account subject ("sub"), set when the user signs in with or links Google.
+  googleId          String?               @unique
   savedVocabulary   UserSavedVocabulary[]
   readingHistory    ReadingHistory[]
   favorites         Favorite[]
