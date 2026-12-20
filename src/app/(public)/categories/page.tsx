@@ -84,10 +84,12 @@ export default async function CategoriesPage() {
                 {category.nameEn}
               </p>
 
-              <p className="text-sm text-muted-foreground line-clamp-3 mb-6 flex-1 leading-relaxed">
-                {category.description ||
-                  `Tuyển tập các bài báo quốc tế chọn lọc về chủ đề ${category.nameVi.toLowerCase()} dành cho người học tiếng Anh.`}
-              </p>
+              <div className="mb-6 flex-1">
+                <p className="text-sm text-muted-foreground line-clamp-3 leading-relaxed">
+                  {category.description ||
+                    `Tuyển tập các bài báo quốc tế chọn lọc về chủ đề ${category.nameVi.toLowerCase()} dành cho người học tiếng Anh.`}
+                </p>
+              </div>
 
               <div className="pt-4 border-t border-border/50 flex items-center justify-between text-xs font-medium text-primary">
                 <span>Xem danh sách bài viết</span>
