@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Sparkles } from "lucide-react";
 import { generateAiArticleAction, type AiArticleResult } from "@/lib/actions/ai-article";
+import { VideoUrlHint } from "@/components/admin/video-url-hint";
 import { Button } from "@/components/ui/button";
 
 const LEVELS = [
@@ -290,7 +291,8 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
             <label htmlFor="ai-video" className="mb-1 block text-xs font-medium text-slate-300">
               URL video (YouTube)
             </label>
-            <input id="ai-video" type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} className={inputClass} />
+            <input id="ai-video" type="url" aria-describedby="ai-video-hint" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} className={inputClass} />
+            <VideoUrlHint id="ai-video-hint" videoUrl={videoUrl} />
             {fieldError("videoUrl")}
           </div>
         </div>

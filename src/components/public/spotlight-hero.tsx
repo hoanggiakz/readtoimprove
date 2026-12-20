@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArticleThumbnail } from '@/components/public/article-thumbnail';
 import { CefrBadge } from '@/components/ui/cefr-badge';
+import { VideoBadge } from '@/components/public/video-badge';
 import { PublicArticleSummary } from '@/lib/articles';
 import { Clock, Calendar, ArrowRight, Sparkles, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -43,6 +44,7 @@ export function SpotlightHero({ article }: SpotlightHeroProps) {
                   <span>Bài viết nổi bật</span>
                 </span>
                 <CefrBadge level={article.cefrLevel} showLabel={true} className="text-xs px-2 py-0.5" />
+                <VideoBadge videoUrl={article.videoUrl} className="px-2.5 py-0.5 text-xs" />
                 {article.categories?.[0] && (
                   <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-muted text-muted-foreground">
                     {article.categories[0].category.nameVi}

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { VocabularyDetailDTO } from '@/lib/sentence-slicer';
+import { pronounceWord } from '@/lib/pronounce';
 import { Volume2, X, Bookmark, BookmarkCheck, Loader2, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -84,24 +85,9 @@ export function VocabularyPopover({
     return () => window.removeEventListener('resize', place);
   }, []);
 
-  // Audio pronunciation via Web Speech API or audioUrl
   const handlePronounce = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (vocabulary.audioUrl) {
-      const audio = new Audio(vocabulary.audioUrl);
-      audio.play().catch(() => {
-        // Fallback to speech synthesis if audio play fails
-        if ('speechSynthesis' in window) {
-          const utterance = new SpeechSynthesisUtterance(vocabulary.word);
-          utterance.lang = 'en-US';
-          window.speechSynthesis.speak(utterance);
-        }
-      });
-    } else if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(vocabulary.word);
-      utterance.lang = 'en-US';
-      window.speechSynthesis.speak(utterance);
-    }
+    pronounceWord(vocabulary.word, vocabulary.audioUrl);
   };
 
   const handleSaveClick = async (e: React.MouseEvent) => {

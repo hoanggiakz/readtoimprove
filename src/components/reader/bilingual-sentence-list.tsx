@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ReaderToolbar,
   TranslationMode,
@@ -11,6 +11,8 @@ import {
   SentenceDTO,
 } from '@/components/reader/bilingual-sentence-item';
 import { saveVocabularyAction, unsaveVocabularyAction } from '@/lib/actions/vocabulary';
+import { WordBank } from '@/components/reader/word-bank';
+import { collectWordBank } from '@/lib/word-bank';
 import { BookOpen } from 'lucide-react';
 
 interface BilingualSentenceListProps {
@@ -72,28 +74,36 @@ export function BilingualSentenceList({
     }
   };
 
+  const setSaved = (vocabularyId: string, saved: boolean) => {
+    setSavedVocabIds((current) => {
+      const next = new Set(current);
+      if (saved) next.add(vocabularyId);
+      else next.delete(vocabularyId);
+      return next;
+    });
+  };
+
   const handleToggleSave = async (vocabularyId: string) => {
-    const isCurrentlySaved = savedVocabIds.has(vocabularyId);
-    const nextSet = new Set(savedVocabIds);
+    const wasSaved = savedVocabIds.has(vocabularyId);
 
     // Optimistic UI update
-    if (isCurrentlySaved) {
-      nextSet.delete(vocabularyId);
-    } else {
-      nextSet.add(vocabularyId);
-    }
-    setSavedVocabIds(nextSet);
+    setSaved(vocabularyId, !wasSaved);
 
     // Dispatch explicit server action based on prior state (race-free)
-    const action = isCurrentlySaved ? unsaveVocabularyAction : saveVocabularyAction;
-    const result = await action({ vocabularyId });
-
-    if (!result.success) {
-      // Rollback on server rejection
-      setSavedVocabIds(new Set(savedVocabIds));
+    const action = wasSaved ? unsaveVocabularyAction : saveVocabularyAction;
+    try {
+      const result = await action({ vocabularyId });
+      if (result.success) return;
       console.error('Failed to update saved vocabulary status:', result.message);
+    } catch (error) {
+      console.error('Failed to update saved vocabulary status:', error);
     }
+
+    // Roll back this word only: other words may have been saved in the meantime.
+    setSaved(vocabularyId, wasSaved);
   };
+
+  const wordBank = useMemo(() => collectWordBank(sentences ?? []), [sentences]);
 
   if (!sentences || sentences.length === 0) {
     return (
@@ -110,35 +120,45 @@ export function BilingualSentenceList({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Sticky Reader Controls Toolbar */}
-      <ReaderToolbar
-        translationMode={translationMode}
-        onTranslationModeChange={handleTranslationModeChange}
-        fontSize={fontSize}
-        onFontSizeChange={handleFontSizeChange}
-        sentenceCount={sentences.length}
-      />
+    <div className="space-y-10">
+      {/* The toolbar is sticky inside this block, so it lets go before the Word Bank. */}
+      <div className="space-y-6">
+        {/* Sticky Reader Controls Toolbar */}
+        <ReaderToolbar
+          translationMode={translationMode}
+          onTranslationModeChange={handleTranslationModeChange}
+          fontSize={fontSize}
+          onFontSizeChange={handleFontSizeChange}
+          sentenceCount={sentences.length}
+        />
 
-      {/* Sequential Bilingual Sentences */}
-      <section
-        aria-label="Nội dung bài báo song ngữ"
-        className="space-y-4 pt-2"
-      >
-        {sentences.map((sentence) => (
-          <BilingualSentenceItem
-            key={sentence.id}
-            sentence={sentence}
-            translationMode={translationMode}
-            fontSize={fontSize}
-            isActive={activeSentenceId === sentence.id}
-            onActivate={() => setActiveSentenceId(sentence.id)}
-            isSaved={(vocabId) => savedVocabIds.has(vocabId)}
-            onToggleSave={handleToggleSave}
-            isAuthenticated={isAuthenticated}
-          />
-        ))}
-      </section>
+        {/* Sequential Bilingual Sentences */}
+        <section
+          aria-label="Nội dung bài báo song ngữ"
+          className="space-y-4 pt-2"
+        >
+          {sentences.map((sentence) => (
+            <BilingualSentenceItem
+              key={sentence.id}
+              sentence={sentence}
+              translationMode={translationMode}
+              fontSize={fontSize}
+              isActive={activeSentenceId === sentence.id}
+              onActivate={() => setActiveSentenceId(sentence.id)}
+              isSaved={(vocabId) => savedVocabIds.has(vocabId)}
+              onToggleSave={handleToggleSave}
+              isAuthenticated={isAuthenticated}
+            />
+          ))}
+        </section>
+      </div>
+
+      <WordBank
+        words={wordBank}
+        isSaved={(vocabId) => savedVocabIds.has(vocabId)}
+        onToggleSave={handleToggleSave}
+        isAuthenticated={isAuthenticated}
+      />
     </div>
   );
 }
