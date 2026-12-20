@@ -308,7 +308,7 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
           <span>{isPending ? `AI đang soạn bài… ${elapsed}s` : "Tạo bản nháp bằng AI"}</span>
         </Button>
         <p className="text-[11px] text-slate-500">
-          Thường mất 1–3 phút. Bài được lưu ở trạng thái DRAFT để bạn duyệt trước khi xuất bản.
+          Thường mất 1–3 phút, tối đa khoảng 5 phút. Bài được lưu ở trạng thái DRAFT để bạn duyệt trước khi xuất bản.
         </p>
       </div>
     </form>

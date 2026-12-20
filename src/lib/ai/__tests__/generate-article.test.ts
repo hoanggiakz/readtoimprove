@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFile } from "node:fs/promises";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const { mockGenerateContent, clientOptions } = vi.hoisted(() => ({
@@ -24,7 +25,9 @@ import {
   AiGenerationError,
   DEFAULT_GEMINI_MODEL,
   FALLBACK_GEMINI_MODEL,
+  FIRST_MODEL_TIMEOUT_MS,
   GEMINI_API_BASE_URL,
+  TOTAL_TIMEOUT_MS,
   generateBilingualArticle,
 } from "@/lib/ai/generate-article";
 
@@ -135,6 +138,58 @@ describe("generateBilingualArticle (Gemini)", () => {
     mockGenerateContent.mockRejectedValue(new ApiError({ message: "high demand", status: 503 }));
     await expect(generateBilingualArticle(request)).rejects.toThrow(/quá tải/);
     expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+  });
+
+  describe("when a model does not answer in time", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    /** Like the SDK: stays pending until the request is aborted. */
+    const hang = ({ config }: { config: { abortSignal: AbortSignal } }) =>
+      new Promise((_, reject) => config.abortSignal.addEventListener("abort", () => reject(new Error("aborted"))));
+
+    it("moves on to the fallback model after the first model's share of the time", async () => {
+      mockGenerateContent.mockImplementationOnce(hang).mockResolvedValueOnce(reply({ modelVersion: FALLBACK_GEMINI_MODEL }));
+      const result = generateBilingualArticle(request);
+
+      await vi.advanceTimersByTimeAsync(FIRST_MODEL_TIMEOUT_MS - 1);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect((await result).model).toBe(FALLBACK_GEMINI_MODEL);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("gives up with a clear message once the total time is used", async () => {
+      mockGenerateContent.mockImplementation(hang);
+      const settled = vi.fn();
+      const result = generateBilingualArticle(request).catch((error) => (settled(), error));
+
+      await vi.advanceTimersByTimeAsync(TOTAL_TIMEOUT_MS - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      const error = await result;
+      expect(error).toBeInstanceOf(AiGenerationError);
+      expect(error.message).toMatch(/quá chậm/);
+    });
+
+    it("gives a single configured model the whole time", async () => {
+      vi.stubEnv("GEMINI_MODEL", FALLBACK_GEMINI_MODEL);
+      mockGenerateContent.mockImplementation(hang);
+      const result = generateBilingualArticle(request).catch((error) => error);
+      await vi.advanceTimersByTimeAsync(TOTAL_TIMEOUT_MS - 1);
+      expect(mockGenerateContent.mock.calls[0][0].config.abortSignal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await result).message).toMatch(/quá chậm/);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("stops before the page's own time limit", async () => {
+    const page = await readFile("src/app/secure-console-x7/articles/generate/page.tsx", "utf8");
+    const maxDuration = Number(page.match(/maxDuration = (\d+)/)?.[1]);
+    expect(TOTAL_TIMEOUT_MS / 1000).toBeLessThanOrEqual(maxDuration - 30);
   });
 
   it("does not retry on an invalid key", async () => {
