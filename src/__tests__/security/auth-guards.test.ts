@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Role } from "@prisma/client";
 import { requireAuth, requireAdmin } from "@/lib/security";
 
-const { mockPrisma, mockAuth, mockRedirect } = vi.hoisted(() => ({
+const { mockPrisma, mockAuth, mockRedirect, mockNotFound } = vi.hoisted(() => ({
   mockPrisma: {
     user: {
       findUnique: vi.fn(),
@@ -14,6 +14,9 @@ const { mockPrisma, mockAuth, mockRedirect } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
   mockRedirect: vi.fn((url: string) => {
     throw new Error(`REDIRECT:${url}`);
+  }),
+  mockNotFound: vi.fn(() => {
+    throw new Error("NOT_FOUND");
   }),
 }));
 
@@ -27,6 +30,7 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("next/navigation", () => ({
   redirect: mockRedirect,
+  notFound: mockNotFound,
 }));
 
 describe("Security: Authentication & Authorization Guards (FR-SEC-01, FR-SEC-02)", () => {
@@ -69,14 +73,15 @@ describe("Security: Authentication & Authorization Guards (FR-SEC-01, FR-SEC-02)
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 
-  it("TC-SEC-AUTH-05: requireAdmin redirects unauthenticated visitor to /login with encoded return URL", async () => {
+  it("TC-SEC-AUTH-05: requireAdmin answers an unauthenticated visitor with 404, not a login redirect", async () => {
     mockAuth.mockResolvedValueOnce(null);
 
-    await expect(requireAdmin("/secure-console-x7")).rejects.toThrow("REDIRECT:/login?returnUrl=%2Fsecure-console-x7");
-    expect(mockRedirect).toHaveBeenCalledWith("/login?returnUrl=%2Fsecure-console-x7");
+    await expect(requireAdmin("/secure-console-x7")).rejects.toThrow("NOT_FOUND");
+    expect(mockNotFound).toHaveBeenCalled();
+    expect(mockRedirect).not.toHaveBeenCalled();
   });
 
-  it("TC-SEC-AUTH-06: requireAdmin rejects regular USER role, records PII-masked audit log, and throws 403", async () => {
+  it("TC-SEC-AUTH-06: requireAdmin rejects regular USER role with 404 and records a PII-masked audit log", async () => {
     mockAuth.mockResolvedValueOnce({
       user: { id: "usr-regular", email: "student@school.edu", role: Role.USER },
     });
@@ -88,7 +93,7 @@ describe("Security: Authentication & Authorization Guards (FR-SEC-01, FR-SEC-02)
       isActive: true,
     });
 
-    await expect(requireAdmin("/secure-console-x7/users")).rejects.toThrow("403 Forbidden: Administrator privileges required.");
+    await expect(requireAdmin("/secure-console-x7/users")).rejects.toThrow("NOT_FOUND");
 
     expect(mockPrisma.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -115,7 +120,7 @@ describe("Security: Authentication & Authorization Guards (FR-SEC-01, FR-SEC-02)
       isActive: false, // Disabled
     });
 
-    await expect(requireAdmin()).rejects.toThrow("403 Forbidden");
+    await expect(requireAdmin()).rejects.toThrow("NOT_FOUND");
     expect(mockPrisma.auditLog.create).toHaveBeenCalled();
   });
 

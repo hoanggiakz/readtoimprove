@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   ChevronDown,
   ShieldCheck,
+  Settings,
 } from 'lucide-react';
 import { logoutAction } from '@/lib/actions/auth';
 
@@ -21,9 +22,14 @@ interface UserDropdownMenuProps {
     email: string;
     role?: string;
   };
+  /**
+   * Admin console link. The server passes it only for ADMIN sessions, so the
+   * path never reaches other visitors' browsers.
+   */
+  adminHref?: string;
 }
 
-export function UserDropdownMenu({ user }: UserDropdownMenuProps) {
+export function UserDropdownMenu({ user, adminHref }: UserDropdownMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -106,6 +112,18 @@ export function UserDropdownMenu({ user }: UserDropdownMenuProps) {
 
           {/* Navigation Links */}
           <div className="py-1">
+            {adminHref && (
+              <Link
+                href={adminHref}
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
+                role="menuitem"
+              >
+                <Settings className="h-4 w-4" />
+                <span>Trang quản trị</span>
+              </Link>
+            )}
+
             <Link
               href="/me"
               onClick={() => setIsOpen(false)}

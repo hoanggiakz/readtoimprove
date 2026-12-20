@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { auth, SessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -75,13 +75,17 @@ export async function requireAuth(returnUrl?: string): Promise<SessionUser> {
  * 1. Verifies authenticated session.
  * 2. Real-time PostgreSQL database check verifying role === 'ADMIN' and isActive === true.
  * 3. Logs unauthorized attempts to AuditLog table with PII masking.
- * 4. Throws 403 Forbidden or redirects.
+ * 4. Answers every failure with notFound(), so the console looks exactly like a
+ *    path that does not exist: no redirect to /login and no 403 page that would
+ *    confirm it is there. The middleware already does this at the edge; this is
+ *    the authoritative check, since it also sees demotions, deactivations and
+ *    password changes that a still-valid token cannot reflect.
  */
 export async function requireAdmin(returnUrl: string = "/secure-console-x7"): Promise<SessionUser> {
   const session = await auth();
 
   if (!session || !session.user || !session.user.id) {
-    redirect(`/login?returnUrl=${encodeURIComponent(returnUrl)}`);
+    notFound();
   }
 
   const user = await prisma.user.findUnique({
@@ -115,7 +119,7 @@ export async function requireAdmin(returnUrl: string = "/secure-console-x7"): Pr
       console.error("Failed to record security audit log:", auditError);
     }
 
-    throw new Error("403 Forbidden: Administrator privileges required.");
+    notFound();
   }
 
   return {

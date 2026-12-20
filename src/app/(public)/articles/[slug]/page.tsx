@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { getPublicArticleBySlug } from '@/lib/articles';
 import { auth } from '@/lib/auth';
+import { ADMIN_BASE_PATH } from '@/lib/admin-route';
 import { prisma } from '@/lib/prisma';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { ReadingProgressBar } from '@/components/reader/reading-progress-bar';
@@ -19,6 +20,7 @@ import {
   ChevronLeft,
   ShieldCheck,
   ArrowLeft,
+  Pencil,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -380,6 +382,16 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
                 isLoggedIn={Boolean(session?.user?.id)}
                 showText={true}
               />
+              {/* Rendered on the server for ADMIN sessions only, so the admin path
+                  never reaches other readers. */}
+              {session?.user?.role === 'ADMIN' && (
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link href={`${ADMIN_BASE_PATH}/articles/${article.id}/edit`}>
+                    <Pencil className="h-3.5 w-3.5" />
+                    <span>Sửa bài này</span>
+                  </Link>
+                </Button>
+              )}
             </div>
           </div>
         </header>

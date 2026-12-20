@@ -75,7 +75,6 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 | `NEXT_PUBLIC_APP_URL` | Production | Canonical production URL |
 | `ADMIN_EMAIL` | Production | Production administrator email |
 | `ADMIN_INITIAL_PASSWORD` | Production | Strong password ($\ge 16$ characters) |
-| `ADMIN_ROUTE_PATH` | Production | Stealth admin route (e.g. `/secure-console-x7`) |
 | `UPSTASH_REDIS_REST_URL` | Production, Preview | Upstash REST URL |
 | `UPSTASH_REDIS_REST_TOKEN`| Production, Preview | Upstash REST Token |
 | `CRON_SECRET` | Production | Vercel Cron bearer token |

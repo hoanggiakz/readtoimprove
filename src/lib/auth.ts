@@ -3,8 +3,9 @@ import { SignJWT, jwtVerify } from "jose";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AuthSecretError, resolveAuthSecret } from "@/lib/auth-secret";
+import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
 
-export const SESSION_COOKIE_NAME = "readtoimprove_session";
+export { SESSION_COOKIE_NAME };
 const SESSION_DURATION_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
 export interface SessionUser {

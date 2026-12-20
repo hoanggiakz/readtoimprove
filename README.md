@@ -88,7 +88,7 @@ Mỗi bài viết được chia thành từng câu. Câu tiếng Anh gốc đứ
 - **Giới hạn số lần thử** cho đăng nhập, đăng ký và đổi mật khẩu (sliding window, dùng Upstash Redis nếu có, nếu không thì dùng bộ nhớ trong). Đăng nhập có thời gian phản hồi như nhau dù email có tồn tại hay không.
 
 ### 🛡️ Trang quản trị (CMS)
-- Trang quản trị nằm ở `/secure-console-x7` và không có link nào từ giao diện công khai. Đường dẫn này vẫn xuất hiện trong `robots.txt` nên không phải bí mật; mọi trang và thao tác quản trị đều kiểm tra quyền `ADMIN` ở server.
+- Trang quản trị nằm ở `/secure-console-x7`. Tài khoản ADMIN vào từ mục **"Trang quản trị"** trong menu tài khoản, hoặc nút **"Sửa bài này"** trên trang bài viết; hai lối vào này chỉ hiện với admin. Với mọi người khác, kể cả người dùng đã đăng nhập, đường dẫn trả về trang 404 giống hệt một trang không tồn tại. Mọi trang và thao tác quản trị vẫn kiểm tra lại quyền `ADMIN` trong database ở server.
 - Vòng đời bài viết `DRAFT` → `PENDING_REVIEW` → `PUBLISHED` → `ARCHIVED`.
 - **Hẹn giờ xuất bản**: một cron job trên Vercel chạy mỗi ngày (00:00 UTC, tức 7:00 sáng giờ Việt Nam) để xuất bản các bài đến hạn; admin cũng có thể bấm xuất bản ngay.
 - Soạn câu song ngữ, gắn từ vựng và tự dò vị trí highlight.

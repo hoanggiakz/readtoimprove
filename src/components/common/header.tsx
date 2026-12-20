@@ -5,6 +5,7 @@ import { SearchCommandDialog } from "@/components/search/search-command-dialog";
 import { Button } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
 import { UserDropdownMenu } from "@/components/common/user-dropdown-menu";
+import { ADMIN_BASE_PATH } from "@/lib/admin-route";
 
 export async function Header() {
   const session = await auth();
@@ -69,7 +70,10 @@ export async function Header() {
           {/* User Session State */}
           {session ? (
             <div className="flex items-center gap-2 border-l pl-3">
-              <UserDropdownMenu user={session.user} />
+              <UserDropdownMenu
+                user={session.user}
+                adminHref={session.user.role === "ADMIN" ? ADMIN_BASE_PATH : undefined}
+              />
             </div>
           ) : (
             <div className="flex items-center gap-2">
