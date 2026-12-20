@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArticleStatus, CefrLevel } from "@prisma/client";
 import { createArticleAction, updateArticleAction, ActionResult } from "@/lib/actions/admin";
+import { VideoUrlHint } from "@/components/admin/video-url-hint";
 import { Button } from "@/components/ui/button";
 import { Sparkles, Save, ArrowLeft, AlertCircle } from "lucide-react";
 import Link from "next/link";
@@ -410,14 +411,17 @@ export function ArticleForm({ initialData, categories }: ArticleFormProps) {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">URL Video kèm theo (Nếu có)</label>
+            <label htmlFor="article-video" className="block text-xs font-medium text-slate-300 mb-1">URL video YouTube (nếu có)</label>
             <input
+              id="article-video"
               type="url"
+              aria-describedby="article-video-hint"
               value={videoUrl}
               onChange={(e) => setVideoUrl(e.target.value)}
               placeholder="https://youtube.com/..."
               className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
             />
+            <VideoUrlHint id="article-video-hint" videoUrl={videoUrl} />
           </div>
         </div>
 

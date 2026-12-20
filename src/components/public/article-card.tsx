@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArticleThumbnail } from '@/components/public/article-thumbnail';
 import { CefrBadge } from '@/components/ui/cefr-badge';
+import { VideoBadge } from '@/components/public/video-badge';
 import { PublicArticleSummary } from '@/lib/articles';
 import { Clock, Calendar, BookOpen } from 'lucide-react';
 import { SearchHighlight } from '@/components/search/search-highlight';
@@ -53,6 +54,7 @@ export function ArticleCard({ article, priority = false, searchQuery }: ArticleC
         {/* Top Overlay Badges */}
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
           <CefrBadge level={article.cefrLevel} showLabel={false} className="shadow-sm" />
+          <VideoBadge videoUrl={article.videoUrl} className="px-2 py-0.5 text-[10px] shadow-sm" />
           {article.categories?.[0] && (
             <span className="inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full bg-background/90 backdrop-blur-sm text-foreground border border-border/50 shadow-sm">
               {article.categories[0].category.nameVi}

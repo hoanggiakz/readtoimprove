@@ -2,6 +2,9 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArticleThumbnail } from '@/components/public/article-thumbnail';
+import { ArticleVideo } from '@/components/public/article-video';
+import { VideoBadge } from '@/components/public/video-badge';
+import { parseYouTubeUrl } from '@/lib/youtube';
 import { notFound } from 'next/navigation';
 import { getPublicArticleBySlug } from '@/lib/articles';
 import { auth } from '@/lib/auth';
@@ -322,6 +325,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
           {/* Badges */}
           <div className="flex flex-wrap items-center gap-2">
             <CefrBadge level={article.cefrLevel} showLabel={true} className="text-xs px-2.5 py-1" />
+            <VideoBadge videoUrl={article.videoUrl} className="px-2.5 py-1 text-xs" />
             {article.categories.map(({ category }) => (
               <Link
                 key={category.id}
@@ -398,8 +402,9 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
           </div>
         </header>
 
-        {/* 3. HERO THUMBNAIL */}
-        {article.thumbnailUrl && (
+        {/* 3. VIDEO PLAYER, OR HERO THUMBNAIL WHEN THERE IS NO PLAYER */}
+        <ArticleVideo videoUrl={article.videoUrl} title={article.titleEn} />
+        {article.thumbnailUrl && !parseYouTubeUrl(article.videoUrl) && (
           <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border/80 shadow-md">
             <ArticleThumbnail
               src={article.thumbnailUrl}
