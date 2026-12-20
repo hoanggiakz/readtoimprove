@@ -6,13 +6,11 @@ import {
   TranslationMode,
   ReaderFontSize,
 } from '@/components/reader/reader-toolbar';
-import {
-  BilingualSentenceItem,
-  SentenceDTO,
-} from '@/components/reader/bilingual-sentence-item';
+import { BilingualParagraph, SentenceDTO } from '@/components/reader/bilingual-paragraph';
 import { saveVocabularyAction, unsaveVocabularyAction } from '@/lib/actions/vocabulary';
 import { WordBank } from '@/components/reader/word-bank';
 import { collectWordBank } from '@/lib/word-bank';
+import { groupIntoParagraphs } from '@/lib/paragraphs';
 import { BookOpen } from 'lucide-react';
 
 interface BilingualSentenceListProps {
@@ -29,10 +27,10 @@ export function BilingualSentenceList({
   initialSavedVocabIds = [],
   isAuthenticated = false,
 }: BilingualSentenceListProps) {
-  // Initial SSR state defaults to ALL and MEDIUM to guarantee full indexability and avoid hydration mismatch
-  const [translationMode, setTranslationMode] = useState<TranslationMode>('ALL');
+  // Fixed first state, so the server and the browser render the same thing. Readers try the English
+  // first and open the Vietnamese paragraph by paragraph.
+  const [translationMode, setTranslationMode] = useState<TranslationMode>('INTERACTIVE');
   const [fontSize, setFontSize] = useState<ReaderFontSize>('MEDIUM');
-  const [activeSentenceId, setActiveSentenceId] = useState<string | null>(null);
 
   // In-memory set of saved vocabulary IDs for this user
   const [savedVocabIds, setSavedVocabIds] = useState<Set<string>>(
@@ -104,6 +102,7 @@ export function BilingualSentenceList({
   };
 
   const wordBank = useMemo(() => collectWordBank(sentences ?? []), [sentences]);
+  const paragraphs = useMemo(() => groupIntoParagraphs(sentences ?? []), [sentences]);
 
   if (!sentences || sentences.length === 0) {
     return (
@@ -132,19 +131,17 @@ export function BilingualSentenceList({
           sentenceCount={sentences.length}
         />
 
-        {/* Sequential Bilingual Sentences */}
+        {/* Bilingual paragraphs, in reading order */}
         <section
           aria-label="Nội dung bài báo song ngữ"
           className="space-y-4 pt-2"
         >
-          {sentences.map((sentence) => (
-            <BilingualSentenceItem
-              key={sentence.id}
-              sentence={sentence}
+          {paragraphs.map((paragraph) => (
+            <BilingualParagraph
+              key={paragraph[0].id}
+              sentences={paragraph}
               translationMode={translationMode}
               fontSize={fontSize}
-              isActive={activeSentenceId === sentence.id}
-              onActivate={() => setActiveSentenceId(sentence.id)}
               isSaved={(vocabId) => savedVocabIds.has(vocabId)}
               onToggleSave={handleToggleSave}
               isAuthenticated={isAuthenticated}

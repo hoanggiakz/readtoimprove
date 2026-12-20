@@ -15,7 +15,7 @@ import { ReadingProgressBar } from '@/components/reader/reading-progress-bar';
 import { ResumeReadingBanner } from '@/components/reader/resume-reading-banner';
 import { FavoriteButton } from '@/components/public/favorite-button';
 import { BilingualSentenceList } from '@/components/reader/bilingual-sentence-list';
-import { SentenceDTO } from '@/components/reader/bilingual-sentence-item';
+import { SentenceDTO } from '@/components/reader/bilingual-paragraph';
 import {
   Clock,
   Calendar,
@@ -171,6 +171,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
   const sentencesDTO: SentenceDTO[] = article.sentences.map((s) => ({
     id: s.id,
     orderIndex: s.orderIndex,
+    startsParagraph: s.startsParagraph,
     textEn: s.textEn,
     textVi: s.textVi,
     vocabularies: s.vocabularies.map((sv) => ({

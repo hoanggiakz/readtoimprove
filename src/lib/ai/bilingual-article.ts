@@ -26,6 +26,7 @@ export const aiArticleOutputSchema = z.object({
       z.object({
         textEn: z.string().describe("Exactly one English sentence of the article body"),
         textVi: z.string().describe("Natural Vietnamese translation of this sentence, with full diacritics"),
+        startsParagraph: z.boolean().describe("True when this sentence opens a new paragraph"),
       })
     )
     .describe("The article body in reading order, one sentence per item"),
@@ -81,6 +82,7 @@ Faithfulness rules, which matter more than style:
 Writing rules:
 - English body of roughly 250-550 words, written at the requested CEFR level.
 - Each item in "sentences" holds exactly one English sentence and its Vietnamese translation, in reading order. No headings, bullet points, markdown or emoji.
+- Group the sentences into paragraphs of 2-4 sentences, one idea each, and set "startsParagraph" to true on the first sentence of every paragraph.
 - Vietnamese must be natural, idiomatic and written with full diacritics, the way VnExpress would write it, not word-for-word.
 - Excerpts are at most 300 characters each.
 
@@ -120,6 +122,7 @@ export interface DraftHighlight {
 export interface DraftSentence {
   textEn: string;
   textVi: string;
+  startsParagraph: boolean;
   highlights: DraftHighlight[];
 }
 
@@ -197,10 +200,17 @@ const overlaps = (a: { startOffset: number; endOffset: number }, b: { startOffse
   a.startOffset < b.endOffset && b.startOffset < a.endOffset;
 
 export function buildArticleDraft(output: AiArticleOutput, knownCategorySlugs: string[]): ArticleDraft {
-  const sentences: DraftSentence[] = output.sentences
-    .map((s) => ({ textEn: s.textEn.trim(), textVi: s.textVi.trim(), highlights: [] as DraftHighlight[] }))
-    .filter((s) => s.textEn.length > 0 && s.textVi.length > 0)
-    .map((s) => ({ ...s, textEn: s.textEn.slice(0, 2000), textVi: s.textVi.slice(0, 2000) }));
+  const sentences: DraftSentence[] = [];
+  let opensParagraph = true;
+  for (const s of output.sentences) {
+    // An unusable sentence is skipped, but the paragraph it opened still starts.
+    opensParagraph ||= s.startsParagraph;
+    const textEn = s.textEn.trim().slice(0, 2000);
+    const textVi = s.textVi.trim().slice(0, 2000);
+    if (!textEn || !textVi) continue;
+    sentences.push({ textEn, textVi, startsParagraph: opensParagraph, highlights: [] });
+    opensParagraph = false;
+  }
 
   if (sentences.length === 0) {
     throw new Error("AI không trả về câu nào cho bài viết.");

@@ -11,6 +11,7 @@ import {
   articleDeleteSchema,
   sentenceInputSchema,
   sentenceUpdateSchema,
+  sentenceParagraphSchema,
   sentenceReorderSchema,
   vocabularyInputSchema,
   sentenceVocabTagSchema,
@@ -341,7 +342,7 @@ export async function createSentenceAction(rawInput: unknown): Promise<ActionRes
     };
   }
 
-  const { articleId, orderIndex, textEn, textVi } = parse.data;
+  const { articleId, orderIndex, textEn, textVi, startsParagraph } = parse.data;
 
   // Check unique orderIndex for article
   const conflict = await prisma.sentence.findUnique({
@@ -366,6 +367,7 @@ export async function createSentenceAction(rawInput: unknown): Promise<ActionRes
       orderIndex,
       textEn,
       textVi,
+      startsParagraph,
     },
   });
 
@@ -432,6 +434,34 @@ export async function updateSentenceAction(rawInput: unknown): Promise<ActionRes
   return { success: true, data: { id: updated.id } };
 }
 
+export async function setParagraphStartAction(rawInput: unknown): Promise<ActionResult<{ id: string }>> {
+  const admin = await requireAdmin();
+
+  const parse = sentenceParagraphSchema.safeParse(rawInput);
+  if (!parse.success) {
+    return { success: false, error: "Dữ liệu ngắt đoạn không hợp lệ" };
+  }
+
+  const { id, startsParagraph } = parse.data;
+  const existing = await prisma.sentence.findUnique({ where: { id }, select: { articleId: true, orderIndex: true } });
+  if (!existing) {
+    return { success: false, error: "Câu không tồn tại" };
+  }
+
+  await prisma.sentence.update({ where: { id }, data: { startsParagraph } });
+
+  await logAudit({
+    userId: admin.id,
+    action: "SENTENCE_UPDATED",
+    entity: "Sentence",
+    entityId: id,
+    details: { ...existing, startsParagraph },
+  });
+
+  revalidatePath(`/secure-console-x7/articles/${existing.articleId}/sentences`);
+  return { success: true, data: { id } };
+}
+
 export async function deleteSentenceAction(id: string): Promise<ActionResult<{ id: string }>> {
   const admin = await requireAdmin();
 
@@ -454,6 +484,12 @@ export async function deleteSentenceAction(id: string): Promise<ActionResult<{ i
       where: { articleId },
       orderBy: { orderIndex: "asc" },
     });
+
+    // The next sentence takes over the paragraph break, so two paragraphs do not merge.
+    const next = remaining.find((s) => s.orderIndex > orderIndex);
+    if (sentence.startsParagraph && next && !next.startsParagraph) {
+      await tx.sentence.update({ where: { id: next.id }, data: { startsParagraph: true } });
+    }
 
     // Re-index remaining sequentially: 0, 1, 2...
     for (let i = 0; i < remaining.length; i++) {
@@ -499,6 +535,13 @@ export async function reorderSentencesAction(rawInput: unknown): Promise<ActionR
 
   // Execute reorder inside transaction using temporary negative offsets to eliminate unique constraint collision
   await prisma.$transaction(async (tx) => {
+    // Paragraph breaks stay at their position while sentences move through them.
+    const before = await tx.sentence.findMany({
+      where: { articleId },
+      orderBy: { orderIndex: "asc" },
+      select: { startsParagraph: true },
+    });
+
     // Step 1: Set temporary negative orderIndex
     for (let i = 0; i < sentenceIds.length; i++) {
       await tx.sentence.update({
@@ -511,7 +554,7 @@ export async function reorderSentencesAction(rawInput: unknown): Promise<ActionR
     for (let i = 0; i < sentenceIds.length; i++) {
       await tx.sentence.update({
         where: { id: sentenceIds[i] },
-        data: { orderIndex: i },
+        data: { orderIndex: i, startsParagraph: before[i]?.startsParagraph ?? false },
       });
     }
   });

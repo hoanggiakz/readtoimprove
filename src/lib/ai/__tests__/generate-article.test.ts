@@ -43,7 +43,7 @@ const validOutput = {
   excerptVi: "Tóm tắt.",
   cefrLevel: "B2",
   categorySlugs: [],
-  sentences: [{ textEn: "One sentence.", textVi: "Một câu." }],
+  sentences: [{ textEn: "One sentence.", textVi: "Một câu.", startsParagraph: true }],
   vocabulary: [],
 };
 

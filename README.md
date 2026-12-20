@@ -1,6 +1,6 @@
 # 📚 ReadToImprove — Đọc Báo Song Ngữ Anh–Việt
 
-> Luyện đọc hiểu tiếng Anh trình độ B1–C2 (IELTS, TOEFL) bằng tin tức quốc tế, đọc từng câu tiếng Anh đặt cạnh bản dịch tiếng Việt, tra từ vựng ngay trong bài.
+> Luyện đọc hiểu tiếng Anh trình độ B1–C2 (IELTS, TOEFL) bằng tin tức quốc tế, đọc từng đoạn tiếng Anh kèm bản dịch tiếng Việt, tra từ vựng ngay trong bài.
 
 [![CI](https://github.com/hoanggiakz/readtoimprove/actions/workflows/webpack.yml/badge.svg?branch=master)](https://github.com/hoanggiakz/readtoimprove/actions/workflows/webpack.yml)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15.5-black?style=flat-square&logo=next.js)](https://nextjs.org/)
@@ -19,7 +19,7 @@
 
 **ReadToImprove** là nền tảng đọc tin tức song ngữ Anh – Việt, lấy cảm hứng từ *ReadToLead*. Dự án nhắm vào một khó khăn quen thuộc của người học tiếng Anh từ trung cấp trở lên: đọc một bài báo thật thì phải liên tục chuyển tab tra từ điển, và mạch đọc bị ngắt.
 
-Mỗi bài viết được chia thành từng câu. Câu tiếng Anh gốc đứng cạnh bản dịch tiếng Việt đã biên tập (*sentence-by-sentence parallel reading*), còn các từ vựng học thuật được đánh dấu theo khung CEFR. Người đọc bấm vào từ để xem phát âm và nghĩa, lưu từ vào sổ từ vựng kèm câu ví dụ trong bài, và theo dõi tiến độ đọc của mình. Nội dung xoay quanh các chủ đề Công nghệ, Kinh tế, Môi trường, Sức khỏe và Văn hóa – Xã hội.
+Mỗi bài viết được chia thành từng đoạn. Dưới mỗi đoạn tiếng Anh là bản dịch tiếng Việt đã biên tập, mở bằng nút "Hiển thị tiếng Việt" và đối chiếu được từng câu, còn các từ vựng học thuật được đánh dấu theo khung CEFR. Người đọc bấm vào từ để xem phát âm và nghĩa, lưu từ vào sổ từ vựng kèm câu ví dụ trong bài, và theo dõi tiến độ đọc của mình. Nội dung xoay quanh các chủ đề Công nghệ, Kinh tế, Môi trường, Sức khỏe và Văn hóa – Xã hội.
 
 ---
 
@@ -62,7 +62,7 @@ Mỗi bài viết được chia thành từng câu. Câu tiếng Anh gốc đứ
 ## ⚡ Tính Năng
 
 ### 📖 Trình đọc song ngữ
-- **3 chế độ hiển thị bản dịch**: hiện tất cả, tương tác (bấm biểu tượng mắt để hiện bản dịch từng câu), hoặc ẩn tất cả để tự luyện đọc.
+- **3 chế độ hiển thị bản dịch**: từng đoạn (mặc định, bấm "Hiển thị tiếng Việt" dưới đoạn cần xem), hiện tất cả, hoặc ẩn tất cả để tự luyện đọc.
 - **4 cỡ chữ** tùy chỉnh.
 - **Highlight theo offset ký tự** (`sentence-slicer`): từ vựng được đánh dấu bằng vị trí `[startOffset, endOffset]` trên văn bản gốc, nên không cần chèn HTML vào nội dung và không mở ra lỗ hổng XSS.
 
