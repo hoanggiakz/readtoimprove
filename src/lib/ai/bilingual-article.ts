@@ -52,6 +52,7 @@ export type AiArticleOutput = z.infer<typeof aiArticleOutputSchema>;
 export interface CategoryChoice {
   slug: string;
   nameEn: string;
+  description?: string | null;
 }
 
 export interface GenerationRequest {
@@ -93,7 +94,7 @@ Word Bank rules:
 
 export function buildUserPrompt(req: GenerationRequest): string {
   const categoryList = req.categories.length
-    ? req.categories.map((c) => `- ${c.slug} (${c.nameEn})`).join("\n")
+    ? req.categories.map((c) => `- ${c.slug} (${c.nameEn})${c.description ? `: ${c.description}` : ""}`).join("\n")
     : "(none)";
   const notes = req.editorNotes?.trim();
 

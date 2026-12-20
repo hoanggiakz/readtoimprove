@@ -355,6 +355,12 @@ async function main() {
     { slug: "science-environment", nameEn: "Science & Environment", nameVi: "Khoa học & Môi trường", description: "Khí hậu, năng lượng tái tạo và đa dạng sinh học", orderIndex: 3 },
     { slug: "health", nameEn: "Health & Wellness", nameVi: "Sức khỏe & Đời sống", description: "Y học cộng đồng, sức khỏe tinh thần và dinh dưỡng", orderIndex: 4 },
     { slug: "culture-society", nameEn: "Culture & Society", nameVi: "Văn hóa & Xã hội", description: "Xu hướng xã hội, giáo dục và giao lưu văn hóa", orderIndex: 5 },
+    { slug: "personal-finance", nameEn: "Personal Finance", nameVi: "Tài chính cá nhân", description: "Tiết kiệm, đầu tư, chi tiêu và quản lý tiền bạc hằng ngày", orderIndex: 6 },
+    { slug: "food", nameEn: "Food & Cooking", nameVi: "Ẩm thực", description: "Món ăn, công thức nấu nướng, quán xá và văn hóa ẩm thực", orderIndex: 7 },
+    { slug: "self-development", nameEn: "Self-Development", nameVi: "Phát triển bản thân", description: "Thói quen, kỹ năng, học tập và hiệu suất làm việc", orderIndex: 8 },
+    { slug: "travel", nameEn: "Travel & Oddities", nameVi: "Du lịch & Chuyện lạ", description: "Điểm đến, trải nghiệm du lịch và những câu chuyện lạ khắp nơi", orderIndex: 9 },
+    { slug: "entertainment-sports", nameEn: "Entertainment & Sports", nameVi: "Giải trí & Thể thao", description: "Phim ảnh, âm nhạc, người nổi tiếng, thể thao và đua xe", orderIndex: 10 },
+    { slug: "home-architecture", nameEn: "Home & Architecture", nameVi: "Nhà cửa & Kiến trúc", description: "Thiết kế nhà ở, nội thất và các công trình kiến trúc", orderIndex: 11 },
   ];
 
   const categoryMap = new Map<string, string>();

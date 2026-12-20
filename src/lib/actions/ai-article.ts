@@ -80,7 +80,7 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
   }
 
   const categories = await prisma.category.findMany({
-    select: { id: true, slug: true, nameEn: true },
+    select: { id: true, slug: true, nameEn: true, description: true },
     orderBy: { orderIndex: "asc" },
   });
 
@@ -92,7 +92,7 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
       sourceText: input.sourceText,
       targetLevel: input.targetLevel,
       editorNotes: input.editorNotes,
-      categories: categories.map(({ slug, nameEn }) => ({ slug, nameEn })),
+      categories: categories.map(({ slug, nameEn, description }) => ({ slug, nameEn, description })),
     });
   } catch (error) {
     if (error instanceof AiGenerationError) return { success: false, error: error.message };

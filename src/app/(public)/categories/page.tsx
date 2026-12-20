@@ -73,7 +73,7 @@ export default async function CategoriesPage() {
                   <BookOpen className="w-5 h-5" />
                 </span>
                 <span className="text-xs font-mono font-medium px-2.5 py-0.5 rounded-full bg-muted text-muted-foreground">
-                  {publishedCount} bài viết
+                  {publishedCount > 0 ? `${publishedCount} bài viết` : 'Sắp có bài'}
                 </span>
               </div>
 
