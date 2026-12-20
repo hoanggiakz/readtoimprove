@@ -1,6 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { LoginForm } from "@/components/auth/login-form";
+import { AuthDivider, GoogleAuthErrorNotice, GoogleSignInButton } from "@/components/auth/google-sign-in";
+import { isGoogleAuthConfigured } from "@/lib/google-oauth";
 
 export const metadata: Metadata = {
   title: "Đăng nhập",
@@ -16,6 +18,8 @@ export const metadata: Metadata = {
 
 
 export default function LoginPage() {
+  const googleEnabled = isGoogleAuthConfigured();
+
   return (
     <div className="space-y-6">
       <div className="space-y-1.5 text-center">
@@ -28,7 +32,16 @@ export default function LoginPage() {
       </div>
 
       <React.Suspense fallback={<div className="h-48 animate-pulse rounded-lg bg-muted" />}>
-        <LoginForm />
+        <div className="space-y-5">
+          <GoogleAuthErrorNotice />
+          {googleEnabled && (
+            <>
+              <GoogleSignInButton label="Tiếp tục với Google" />
+              <AuthDivider />
+            </>
+          )}
+          <LoginForm />
+        </div>
       </React.Suspense>
     </div>
   );
