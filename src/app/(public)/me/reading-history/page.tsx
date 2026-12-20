@@ -142,41 +142,41 @@ export default async function ReadingHistoryPage({
                 Trang <strong>{page}</strong> / {totalPages} (Tổng {total} bài)
               </span>
               <div className="flex items-center gap-2">
-                <Link
-                  href={`/me/reading-history?page=${page - 1}${
-                    category ? `&category=${category}` : ''
-                  }${level ? `&level=${level}` : ''}`}
-                  aria-disabled={page <= 1}
-                  tabIndex={page <= 1 ? -1 : undefined}
-                >
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={page <= 1}
-                    className="h-8 gap-1 text-xs"
-                  >
+                {page <= 1 ? (
+                  <Button size="sm" variant="outline" disabled className="h-8 gap-1 text-xs">
                     <ChevronLeft className="h-3.5 w-3.5" />
                     <span>Trước</span>
                   </Button>
-                </Link>
+                ) : (
+                  <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
+                    <Link
+                      href={`/me/reading-history?page=${page - 1}${
+                        category ? `&category=${category}` : ''
+                      }${level ? `&level=${level}` : ''}`}
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <span>Trước</span>
+                    </Link>
+                  </Button>
+                )}
 
-                <Link
-                  href={`/me/reading-history?page=${page + 1}${
-                    category ? `&category=${category}` : ''
-                  }${level ? `&level=${level}` : ''}`}
-                  aria-disabled={page >= totalPages}
-                  tabIndex={page >= totalPages ? -1 : undefined}
-                >
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={page >= totalPages}
-                    className="h-8 gap-1 text-xs"
-                  >
+                {page >= totalPages ? (
+                  <Button size="sm" variant="outline" disabled className="h-8 gap-1 text-xs">
                     <span>Sau</span>
                     <ChevronRight className="h-3.5 w-3.5" />
                   </Button>
-                </Link>
+                ) : (
+                  <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
+                    <Link
+                      href={`/me/reading-history?page=${page + 1}${
+                        category ? `&category=${category}` : ''
+                      }${level ? `&level=${level}` : ''}`}
+                    >
+                      <span>Sau</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -195,12 +195,12 @@ export default async function ReadingHistoryPage({
                 : 'Khi bạn đọc các bài báo tin tức song ngữ, lịch sử và tiến độ đọc sẽ hiển thị tại đây.'}
             </p>
           </div>
-          <Link href="/articles">
-            <Button size="sm" className="gap-1.5 text-xs font-semibold">
+          <Button asChild size="sm" className="gap-1.5 text-xs font-semibold">
+            <Link href="/articles">
               <BookOpen className="h-4 w-4" />
               <span>Khám phá bài viết mới</span>
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       )}
     </div>

@@ -94,4 +94,33 @@ describe("Button UI Component Suite", () => {
     expect(screen.getByTestId("icon")).toBeInTheDocument();
     expect(screen.getByText("Search Text")).toBeInTheDocument();
   });
+
+  it("TC-UI-BTN-09: asChild renders the child link with button classes, not a nested button", () => {
+    const { container } = render(
+      <Button asChild size="sm" className="gap-1.5">
+        <a href="/login" className="extra">Đăng nhập</a>
+      </Button>
+    );
+
+    const link = screen.getByRole("link", { name: "Đăng nhập" });
+    expect(link).toHaveAttribute("href", "/login");
+    expect(link).toHaveClass("h-9", "bg-primary", "gap-1.5", "extra");
+    expect(container.querySelector("button")).toBeNull();
+    expect(link).not.toHaveAttribute("asChild");
+  });
+
+  it("TC-UI-BTN-10: asChild runs both the child's and the button's click handlers", async () => {
+    const user = userEvent.setup();
+    const onButtonClick = vi.fn();
+    const onLinkClick = vi.fn((e: React.MouseEvent) => e.preventDefault());
+    render(
+      <Button asChild onClick={onButtonClick}>
+        <a href="#x" onClick={onLinkClick}>Go</a>
+      </Button>
+    );
+
+    await user.click(screen.getByRole("link", { name: "Go" }));
+    expect(onLinkClick).toHaveBeenCalledTimes(1);
+    expect(onButtonClick).toHaveBeenCalledTimes(1);
+  });
 });

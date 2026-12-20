@@ -46,7 +46,7 @@ export function ReaderToolbar({
           onClick={() => onTranslationModeChange('ALL')}
           aria-pressed={translationMode === 'ALL'}
           className={cn(
-            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+            'inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
             translationMode === 'ALL'
               ? 'bg-primary text-primary-foreground border-primary font-semibold shadow-xs'
               : 'bg-card text-foreground/80 border-border hover:bg-muted/70'
@@ -54,7 +54,8 @@ export function ReaderToolbar({
           title="Luôn hiển thị bản dịch tiếng Việt bên dưới mỗi câu"
         >
           <Eye className="w-3.5 h-3.5" />
-          <span>Hiện tất cả</span>
+          <span className="sm:hidden">Hiện dịch</span>
+          <span className="hidden sm:inline">Hiện tất cả</span>
         </button>
 
         {/* Mode: INTERACTIVE */}
@@ -63,7 +64,7 @@ export function ReaderToolbar({
           onClick={() => onTranslationModeChange('INTERACTIVE')}
           aria-pressed={translationMode === 'INTERACTIVE'}
           className={cn(
-            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+            'inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
             translationMode === 'INTERACTIVE'
               ? 'bg-primary text-primary-foreground border-primary font-semibold shadow-xs'
               : 'bg-card text-foreground/80 border-border hover:bg-muted/70'
@@ -71,7 +72,8 @@ export function ReaderToolbar({
           title="Rê chuột, bấm vào câu hoặc chạm để mở bản dịch tiếng Việt"
         >
           <MousePointerClick className="w-3.5 h-3.5" />
-          <span>Rê chuột / Chạm</span>
+          <span className="sm:hidden">Chạm</span>
+          <span className="hidden sm:inline">Rê chuột / Chạm</span>
         </button>
 
         {/* Mode: HIDE */}
@@ -80,7 +82,7 @@ export function ReaderToolbar({
           onClick={() => onTranslationModeChange('HIDE')}
           aria-pressed={translationMode === 'HIDE'}
           className={cn(
-            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+            'inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
             translationMode === 'HIDE'
               ? 'bg-primary text-primary-foreground border-primary font-semibold shadow-xs'
               : 'bg-card text-foreground/80 border-border hover:bg-muted/70'
@@ -111,7 +113,7 @@ export function ReaderToolbar({
             onClick={() => onFontSizeChange('SMALL')}
             aria-pressed={fontSize === 'SMALL'}
             className={cn(
-              'px-2 py-0.5 rounded text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              'inline-flex h-7 min-w-7 items-center justify-center px-2 rounded text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               fontSize === 'SMALL'
                 ? 'bg-foreground text-background border-foreground font-bold'
                 : 'bg-card text-foreground/80 border-border hover:bg-muted'
@@ -127,7 +129,7 @@ export function ReaderToolbar({
             onClick={() => onFontSizeChange('MEDIUM')}
             aria-pressed={fontSize === 'MEDIUM'}
             className={cn(
-              'px-2 py-0.5 rounded text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              'inline-flex h-7 min-w-7 items-center justify-center px-2 rounded text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               fontSize === 'MEDIUM'
                 ? 'bg-foreground text-background border-foreground font-bold'
                 : 'bg-card text-foreground/80 border-border hover:bg-muted'
@@ -143,7 +145,7 @@ export function ReaderToolbar({
             onClick={() => onFontSizeChange('LARGE')}
             aria-pressed={fontSize === 'LARGE'}
             className={cn(
-              'px-2 py-0.5 rounded text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              'inline-flex h-7 min-w-7 items-center justify-center px-2 rounded text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               fontSize === 'LARGE'
                 ? 'bg-foreground text-background border-foreground font-bold'
                 : 'bg-card text-foreground/80 border-border hover:bg-muted'
@@ -159,7 +161,7 @@ export function ReaderToolbar({
             onClick={() => onFontSizeChange('EXTRA_LARGE')}
             aria-pressed={fontSize === 'EXTRA_LARGE'}
             className={cn(
-              'px-2 py-0.5 rounded text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              'inline-flex h-7 min-w-7 items-center justify-center px-2 rounded text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               fontSize === 'EXTRA_LARGE'
                 ? 'bg-foreground text-background border-foreground font-bold'
                 : 'bg-card text-foreground/80 border-border hover:bg-muted'

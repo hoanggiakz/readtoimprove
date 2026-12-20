@@ -152,11 +152,11 @@ export function ArticleForm({ initialData, categories }: ArticleFormProps) {
           <span>Quay lại danh sách bài viết</span>
         </Link>
         <div className="flex items-center gap-3">
-          <Link href="/secure-console-x7/articles">
-            <Button type="button" variant="outline" size="sm" className="border-slate-700 text-slate-300">
+          <Button asChild variant="outline" size="sm" className="border-slate-700 text-slate-300">
+            <Link href="/secure-console-x7/articles">
               Hủy
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <Button
             type="submit"
             disabled={isPending}
@@ -473,11 +473,11 @@ export function ArticleForm({ initialData, categories }: ArticleFormProps) {
 
       {/* Bottom Submit Actions */}
       <div className="flex justify-end gap-3">
-        <Link href="/secure-console-x7/articles">
-          <Button type="button" variant="outline" className="border-slate-700 text-slate-300">
+        <Button asChild variant="outline" className="border-slate-700 text-slate-300">
+          <Link href="/secure-console-x7/articles">
             Hủy bỏ
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <Button
           type="submit"
           disabled={isPending}

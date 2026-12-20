@@ -47,12 +47,12 @@ export default async function ProgressPage() {
           </p>
         </div>
 
-        <Link href="/articles">
-          <Button size="sm" className="gap-1.5 text-xs font-semibold">
+        <Button asChild size="sm" className="gap-1.5 text-xs font-semibold">
+          <Link href="/articles">
             <BookOpen className="h-4 w-4" />
             <span>Luyện đọc ngay</span>
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       </div>
 
       {/* 2. PRIMARY METRICS CARDS */}

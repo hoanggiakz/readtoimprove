@@ -185,12 +185,12 @@ export default async function FavoritesPage({ searchParams }: FavoritesPageProps
                 </div>
 
                 <div className="pt-4 border-t border-border/60 mt-4">
-                  <Link href={`/articles/${article.slug}`} className="w-full">
-                    <Button size="sm" variant="outline" className="w-full text-xs font-semibold gap-1.5">
+                  <Button asChild size="sm" variant="outline" className="w-full text-xs font-semibold gap-1.5">
+                    <Link href={`/articles/${article.slug}`} className="w-full">
                       <BookOpen className="h-3.5 w-3.5" />
                       <span>Đọc bài viết</span>
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
                 </div>
               </div>
             ))}
@@ -203,41 +203,41 @@ export default async function FavoritesPage({ searchParams }: FavoritesPageProps
                 Trang <strong>{page}</strong> / {totalPages} (Tổng {total} bài)
               </span>
               <div className="flex items-center gap-2">
-                <Link
-                  href={`/me/favorites?page=${page - 1}${
-                    category ? `&category=${category}` : ''
-                  }${level ? `&level=${level}` : ''}`}
-                  aria-disabled={page <= 1}
-                  tabIndex={page <= 1 ? -1 : undefined}
-                >
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={page <= 1}
-                    className="h-8 gap-1 text-xs"
-                  >
+                {page <= 1 ? (
+                  <Button size="sm" variant="outline" disabled className="h-8 gap-1 text-xs">
                     <ChevronLeft className="h-3.5 w-3.5" />
                     <span>Trước</span>
                   </Button>
-                </Link>
+                ) : (
+                  <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
+                    <Link
+                      href={`/me/favorites?page=${page - 1}${
+                        category ? `&category=${category}` : ''
+                      }${level ? `&level=${level}` : ''}`}
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <span>Trước</span>
+                    </Link>
+                  </Button>
+                )}
 
-                <Link
-                  href={`/me/favorites?page=${page + 1}${
-                    category ? `&category=${category}` : ''
-                  }${level ? `&level=${level}` : ''}`}
-                  aria-disabled={page >= totalPages}
-                  tabIndex={page >= totalPages ? -1 : undefined}
-                >
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={page >= totalPages}
-                    className="h-8 gap-1 text-xs"
-                  >
+                {page >= totalPages ? (
+                  <Button size="sm" variant="outline" disabled className="h-8 gap-1 text-xs">
                     <span>Sau</span>
                     <ChevronRight className="h-3.5 w-3.5" />
                   </Button>
-                </Link>
+                ) : (
+                  <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
+                    <Link
+                      href={`/me/favorites?page=${page + 1}${
+                        category ? `&category=${category}` : ''
+                      }${level ? `&level=${level}` : ''}`}
+                    >
+                      <span>Sau</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -256,12 +256,12 @@ export default async function FavoritesPage({ searchParams }: FavoritesPageProps
                 : 'Nhấn vào biểu tượng trái tim khi đọc bài để lưu các bài viết tâm đắc vào bộ sưu tập này.'}
             </p>
           </div>
-          <Link href="/articles">
-            <Button size="sm" className="gap-1.5 text-xs font-semibold">
+          <Button asChild size="sm" className="gap-1.5 text-xs font-semibold">
+            <Link href="/articles">
               <BookOpen className="h-4 w-4" />
               <span>Khám phá bài viết mới</span>
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       )}
     </div>

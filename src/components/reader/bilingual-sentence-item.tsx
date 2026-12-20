@@ -76,7 +76,7 @@ export function BilingualSentenceItem({
     >
       {/* Top Sentence Header Bar */}
       <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
-        <span className="font-mono font-bold text-primary/80 tracking-wider">
+        <span className="font-mono font-bold text-primary tracking-wider">
           #{String(sentence.orderIndex + 1).padStart(2, '0')}
         </span>
 

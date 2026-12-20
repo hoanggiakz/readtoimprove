@@ -48,12 +48,12 @@ export function WordBankEmpty({
           Xóa bộ lọc tìm kiếm
         </Button>
       ) : (
-        <Link href="/articles">
-          <Button size="sm" className="gap-2 font-medium text-xs">
+        <Button asChild size="sm" className="gap-2 font-medium text-xs">
+          <Link href="/articles">
             <span>Bắt đầu đọc báo</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       )}
     </div>
   );

@@ -165,12 +165,12 @@ export function ArticleList({ initialArticles }: ArticleListProps) {
           </p>
         </div>
 
-        <Link href="/secure-console-x7/articles/new">
-          <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
+        <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
+          <Link href="/secure-console-x7/articles/new">
             <Plus className="h-4 w-4" />
             <span>Tạo bài viết mới</span>
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       </div>
 
       {/* Error Alert */}

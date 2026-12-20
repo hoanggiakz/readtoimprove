@@ -166,7 +166,7 @@ export function SearchCommandDialog() {
       {/* Desktop Trigger */}
       <button
         onClick={openDialog}
-        className="hidden md:flex items-center gap-2 h-9 px-3 text-xs text-muted-foreground bg-muted/50 hover:bg-muted border rounded-md transition-colors w-48 lg:w-64 justify-between"
+        className="hidden lg:flex items-center gap-2 h-9 px-3 text-xs text-muted-foreground bg-muted/50 hover:bg-muted border rounded-md transition-colors w-64 justify-between"
         aria-label="Tìm kiếm bài viết (Ctrl+K)"
         title="Tìm kiếm bài viết (Ctrl+K)"
       >
@@ -182,7 +182,7 @@ export function SearchCommandDialog() {
       {/* Mobile Trigger Button */}
       <button
         onClick={openDialog}
-        className="md:hidden flex items-center justify-center h-9 w-9 text-muted-foreground hover:text-foreground rounded-md transition-colors"
+        className="lg:hidden flex items-center justify-center h-9 w-9 text-muted-foreground hover:text-foreground rounded-md transition-colors"
         aria-label="Mở tìm kiếm"
       >
         <Search className="h-5 w-5" />
@@ -217,7 +217,7 @@ export function SearchCommandDialog() {
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Nhập từ khóa tiếng Anh hoặc tiếng Việt..."
-                className="w-full bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground outline-hidden"
+                className="w-full bg-transparent text-sm sm:text-base text-foreground placeholder:text-muted-foreground outline-none"
                 role="combobox"
                 aria-expanded={suggestions.length > 0}
                 aria-autocomplete="list"

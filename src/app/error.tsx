@@ -36,12 +36,12 @@ export default function ErrorBoundary({
           <RotateCcw className="h-4 w-4" />
           Thử tải lại
         </Button>
-        <Link href="/">
-          <Button variant="outline" className="gap-2">
+        <Button asChild variant="outline" className="gap-2">
+          <Link href="/">
             <Home className="h-4 w-4" />
             Về trang chủ
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       </div>
     </div>
   );

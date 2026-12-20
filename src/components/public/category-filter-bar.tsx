@@ -38,7 +38,9 @@ export function CategoryFilterBar({
         <span>Chủ đề tin tức</span>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 scrollbar-none">
+      {/* Phones scroll the row sideways, with the right edge faded so hidden chips are
+          implied; from md up every category wraps into view. */}
+      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 scrollbar-none [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] md:flex-wrap md:overflow-visible md:[mask-image:none]">
         {/* All / Tất cả */}
         <Link
           href={baseUrl}

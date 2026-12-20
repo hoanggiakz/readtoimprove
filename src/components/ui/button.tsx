@@ -37,14 +37,49 @@ export interface ButtonProps
   asChild?: boolean;
 }
 
+type SlotChildProps = React.HTMLAttributes<HTMLElement> & { ref?: React.Ref<HTMLElement> };
+
+/**
+ * With `asChild`, the button's classes and props go onto its only child (a `Link`, an `<a>`)
+ * instead of wrapping it in a `<button>`: one interactive element, one Tab stop. Same merge
+ * rules as Radix Slot: the child's props win, classes and styles are combined, and event
+ * handlers on both run (the child's first).
+ */
+function mergeSlotProps(slotProps: Record<string, unknown>, childProps: Record<string, unknown>) {
+  const merged: Record<string, unknown> = { ...slotProps, ...childProps };
+  for (const key of Object.keys(slotProps)) {
+    const slotValue = slotProps[key];
+    const childValue = childProps[key];
+    if (/^on[A-Z]/.test(key) && typeof slotValue === "function" && typeof childValue === "function") {
+      merged[key] = (...args: unknown[]) => {
+        childValue(...args);
+        slotValue(...args);
+      };
+    } else if (key === "style" && childValue) {
+      merged.style = { ...(slotValue as object), ...(childValue as object) };
+    }
+  }
+  return merged;
+}
+
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, children, ...props }, ref) => {
+    const classes = cn(buttonVariants({ variant, size, className }));
+
+    if (asChild) {
+      const child = React.Children.only(children) as React.ReactElement<SlotChildProps>;
+      const childProps = child.props as Record<string, unknown>;
+      return React.cloneElement(child, {
+        ...mergeSlotProps(props as Record<string, unknown>, childProps),
+        className: cn(classes, child.props.className),
+        ref: ref as React.Ref<HTMLElement>,
+      } as SlotChildProps);
+    }
+
     return (
-      <button
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
+      <button className={classes} ref={ref} {...props}>
+        {children}
+      </button>
     );
   }
 );

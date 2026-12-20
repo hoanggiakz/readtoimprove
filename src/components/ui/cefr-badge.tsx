@@ -21,7 +21,7 @@ export function CefrBadge({ level, showLabel = false, className, ...props }: Cef
       {...props}
     >
       <span>{info.level}</span>
-      {showLabel && <span className="font-sans font-normal opacity-80">({info.label})</span>}
+      {showLabel && <span className="font-sans font-normal">({info.label})</span>}
     </span>
   );
 }

@@ -25,9 +25,9 @@ export default async function MeLayout({
   return (
     <div className="min-h-screen bg-muted/20">
       <MeNavTabs />
-      <main className="container mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-8">
+      <div className="container mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-8">
         {children}
-      </main>
+      </div>
     </div>
   );
 }

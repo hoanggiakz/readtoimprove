@@ -234,7 +234,7 @@ const ARTICLES_SEED_DATA: ArticleDef[] = [
     excerptVi: "Các thành phố trên thế giới đang triển khai các lưới điện cực nhỏ tái tạo cục bộ nhằm duy trì nguồn điện thiết yếu trong các hiện tượng thời tiết cực đoan và đẩy nhanh quá trình khử cacbon.",
     sourceName: "ReadToImprove Educational Dispatch",
     sourceUrl: "https://readtoimprove.com/edu/microgrids-urban-resilience",
-    thumbnailUrl: "https://images.unsplash.com/photo-1509391365360-2e959784a276?auto=format&fit=crop&w=1200&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1509391366360-2e959784a276?auto=format&fit=crop&w=1200&q=80",
     cefrLevel: "B2",
     categorySlugs: ["technology", "science-environment"],
     readingTimeMinutes: 3,
