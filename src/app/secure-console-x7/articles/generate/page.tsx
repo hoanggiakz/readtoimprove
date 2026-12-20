@@ -2,8 +2,9 @@ import { requireAdmin } from "@/lib/security";
 import { isAiConfigured } from "@/lib/ai/generate-article";
 import { AiArticleGenerator } from "@/components/admin/ai-article-generator";
 
-// The server action posts to this route, and a Claude generation can take a
-// few minutes, so allow the function to run longer than the default.
+// The server action posts to this route, and a generation can take a few
+// minutes, so allow the function to run longer than the default. Must stay
+// above TOTAL_TIMEOUT_MS in lib/ai/generate-article.ts.
 export const maxDuration = 300;
 
 export default async function GenerateArticlePage() {

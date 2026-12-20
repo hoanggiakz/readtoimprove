@@ -10,8 +10,20 @@ import {
 
 /** Gemini model used when GEMINI_MODEL is not set. */
 export const DEFAULT_GEMINI_MODEL = "gemini-helium";
-/** Tried next when the first model is overloaded (HTTP 500/503). */
+/** Tried next when the first model is overloaded or too slow. */
 export const FALLBACK_GEMINI_MODEL = "gemini-3.8-flash";
+
+/** How long the first model may take before the fallback gets its turn. Real runs took 74-89 s. */
+export const FIRST_MODEL_TIMEOUT_MS = 120_000;
+/**
+ * Time for all models together. Stays below the page's maxDuration (300 s in
+ * articles/generate/page.tsx), so there is time left to save the article, or to
+ * show an error before the host cuts the request off.
+ */
+export const TOTAL_TIMEOUT_MS = 270_000;
+
+/** Server-side failures another model may not have: internal error, overloaded, deadline exceeded. */
+const UNAVAILABLE_STATUSES = new Set([500, 503, 504]);
 
 export class AiGenerationError extends Error {}
 
@@ -65,10 +77,15 @@ export async function generateBilingualArticle(req: GenerationRequest): Promise<
   const primary = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   const models = primary === FALLBACK_GEMINI_MODEL ? [primary] : [primary, FALLBACK_GEMINI_MODEL];
 
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   let response;
   let model = primary;
   for (const [attempt, candidate] of models.entries()) {
     model = candidate;
+    const isLast = attempt === models.length - 1;
+    const remaining = deadline - Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), isLast ? remaining : Math.min(FIRST_MODEL_TIMEOUT_MS, remaining));
     try {
       response = await getClient().models.generateContent({
         model,
@@ -78,26 +95,36 @@ export async function generateBilingualArticle(req: GenerationRequest): Promise<
           responseMimeType: "application/json",
           responseJsonSchema,
           maxOutputTokens: 32768,
+          abortSignal: controller.signal,
         },
       });
       break;
     } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      const overloaded = error.status === 503 || error.status === 500;
-      if (overloaded && attempt < models.length - 1) {
-        console.warn(`Gemini model ${model} unavailable (${error.status}); retrying with ${models[attempt + 1]}`);
+      const timedOut = controller.signal.aborted;
+      const status = error instanceof ApiError ? error.status : undefined;
+      const unavailable = status !== undefined && UNAVAILABLE_STATUSES.has(status);
+      if ((timedOut || unavailable) && !isLast) {
+        console.warn(`Gemini model ${model} ${timedOut ? "timed out" : `failed (${status})`}; trying ${models[attempt + 1]}`);
         continue;
       }
+      if (timedOut) {
+        throw new AiGenerationError(
+          "Gemini phản hồi quá chậm nên đã dừng chờ. Chưa có bài nào được lưu. Vui lòng thử lại sau ít phút hoặc rút gọn bài nguồn."
+        );
+      }
+      if (!(error instanceof ApiError)) throw error;
       if (error.status === 400 || error.status === 401 || error.status === 403) {
         throw new AiGenerationError(`GEMINI_API_KEY hoặc tên mô hình "${model}" không hợp lệ: ${error.message}`);
       }
       if (error.status === 429) {
         throw new AiGenerationError("Đã vượt hạn mức Gemini API (giới hạn tốc độ hoặc hạn mức miễn phí). Vui lòng thử lại sau.");
       }
-      if (overloaded) {
+      if (unavailable) {
         throw new AiGenerationError("Các mô hình Gemini đang quá tải. Vui lòng thử lại sau ít phút.");
       }
       throw new AiGenerationError(`Lỗi từ Gemini API (${error.status}): ${error.message}`);
+    } finally {
+      clearTimeout(timer);
     }
   }
   if (!response) {
