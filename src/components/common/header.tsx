@@ -14,7 +14,7 @@ export async function Header() {
     <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Brand Logo */}
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4 lg:gap-6">
           <Link
             href="/"
             className="flex items-center gap-2.5 font-bold text-xl tracking-tight text-foreground transition-opacity hover:opacity-90"
@@ -30,7 +30,7 @@ export async function Header() {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-muted-foreground">
+          <nav className="hidden md:flex items-center gap-4 lg:gap-6 whitespace-nowrap text-sm font-medium text-muted-foreground">
             <Link
               href="/"
               className="transition-colors hover:text-foreground"
@@ -62,7 +62,7 @@ export async function Header() {
         </div>
 
         {/* Right Action Icons & Session Controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 lg:gap-3">
           <SearchCommandDialog />
 
           <ThemeToggle />
@@ -77,16 +77,12 @@ export async function Header() {
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <Link href="/login">
-                <Button variant="ghost" size="sm">
-                  Đăng nhập
-                </Button>
-              </Link>
-              <Link href="/register" className="hidden sm:inline-flex">
-                <Button size="sm">
-                  Đăng ký
-                </Button>
-              </Link>
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/login">Đăng nhập</Link>
+              </Button>
+              <Button asChild size="sm" className="hidden sm:inline-flex">
+                <Link href="/register">Đăng ký</Link>
+              </Button>
             </div>
           )}
         </div>

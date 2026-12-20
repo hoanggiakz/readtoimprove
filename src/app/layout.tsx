@@ -1,11 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Noto_Serif } from "next/font/google";
 import "./globals.css";
 import { WebVitals } from "@/components/analytics/web-vitals";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+// The Vietnamese lines are set in italic serif. Without a webfont, Windows falls back
+// to Georgia, which has no stacked Vietnamese diacritics and breaks words like "Đồng".
+const notoSerif = Noto_Serif({
+  subsets: ["latin", "vietnamese"],
+  style: ["normal", "italic"],
+  variable: "--font-serif",
   display: "swap",
 });
 
@@ -83,7 +92,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" suppressHydrationWarning className={inter.variable}>
+    <html lang="vi" suppressHydrationWarning className={`${inter.variable} ${notoSerif.variable}`}>
       <body className="min-h-screen bg-background font-sans antialiased selection:bg-primary/20 selection:text-primary">
         <WebVitals />
         {/* Skip to Content for WCAG Accessibility */}

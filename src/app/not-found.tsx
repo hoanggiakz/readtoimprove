@@ -23,12 +23,12 @@ export default function NotFound() {
       </p>
 
       <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-        <Link href="/">
-          <Button className="gap-2">
+        <Button asChild className="gap-2">
+          <Link href="/">
             <Home className="h-4 w-4" />
             Về trang chủ
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <Button
           variant="outline"
           className="gap-2"

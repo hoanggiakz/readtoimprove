@@ -82,7 +82,7 @@ export function RegisterForm() {
             type="text"
             required
             placeholder="Nguyễn Văn A"
-            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
+            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
           />
         </div>
         {fieldErrors.name && (
@@ -104,7 +104,7 @@ export function RegisterForm() {
             autoComplete="email"
             required
             placeholder="ban@example.com"
-            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
+            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
           />
         </div>
         {fieldErrors.email && (
@@ -126,7 +126,7 @@ export function RegisterForm() {
             autoComplete="new-password"
             required
             placeholder="••••••••"
-            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
+            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
           />
         </div>
         {fieldErrors.password && (
@@ -148,7 +148,7 @@ export function RegisterForm() {
             autoComplete="new-password"
             required
             placeholder="••••••••"
-            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
+            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
           />
         </div>
         {fieldErrors.confirmPassword && (

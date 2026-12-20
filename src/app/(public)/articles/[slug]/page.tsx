@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
+import { ArticleThumbnail } from '@/components/public/article-thumbnail';
 import { notFound } from 'next/navigation';
 import { getPublicArticleBySlug } from '@/lib/articles';
 import { auth } from '@/lib/auth';
@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   ArrowLeft,
   Pencil,
+  BookOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -270,7 +271,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
   };
 
   return (
-    <main id="main-content">
+    <div>
       {/* Scroll Reading Progress Bar with Debounced Persistence */}
       <ReadingProgressBar
         articleId={article.id}
@@ -290,27 +291,28 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
         <ResumeReadingBanner initialProgress={initialProgress} />
 
         {/* 1. TOP BREADCRUMB & BACK LINK */}
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <Link
             href="/articles"
-            className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap py-1 hover:text-foreground transition-colors"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Thư viện bài viết</span>
           </Link>
-          <span>/</span>
+          <span aria-hidden="true">/</span>
+          {/* The category crumb is dropped on phones, where it used to wrap onto three lines. */}
           {article.categories?.[0] && (
             <>
               <Link
                 href={`/articles?category=${article.categories[0].category.slug}`}
-                className="hover:text-foreground transition-colors"
+                className="hidden shrink-0 whitespace-nowrap py-1 hover:text-foreground transition-colors sm:inline"
               >
                 {article.categories[0].category.nameVi}
               </Link>
-              <span>/</span>
+              <span aria-hidden="true" className="hidden sm:inline">/</span>
             </>
           )}
-          <span className="truncate max-w-[200px] text-foreground/70 font-medium">
+          <span className="min-w-0 truncate sm:max-w-[200px] text-foreground/70 font-medium">
             {article.titleEn}
           </span>
         </nav>
@@ -324,7 +326,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
               <Link
                 key={category.id}
                 href={`/articles?category=${category.slug}`}
-                className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-muted text-muted-foreground hover:bg-muted/80 transition-colors"
+                className="text-xs font-medium px-2.5 py-1 rounded-full bg-muted text-muted-foreground hover:bg-muted/80 transition-colors"
               >
                 {category.nameVi}
               </Link>
@@ -368,7 +370,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
                     href={article.sourceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-medium text-primary hover:underline inline-flex items-center gap-1"
+                    className="font-medium text-primary hover:underline inline-flex items-center gap-1 py-1"
                   >
                     <span>{article.sourceName}</span>
                     <ExternalLink className="w-3 h-3" />
@@ -399,13 +401,18 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
         {/* 3. HERO THUMBNAIL */}
         {article.thumbnailUrl && (
           <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border/80 shadow-md">
-            <Image
+            <ArticleThumbnail
               src={article.thumbnailUrl}
               alt={article.titleEn}
               fill
               sizes="(max-width: 896px) 100vw, 896px"
               priority={true}
               className="object-cover"
+              fallback={
+                <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-muted to-secondary/10 flex items-center justify-center">
+                  <BookOpen className="w-12 h-12 text-muted-foreground/40" />
+                </div>
+              }
             />
           </div>
         )}
@@ -428,13 +435,13 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
         )}
 
         {/* 5. INTERACTIVE BILINGUAL READING EXPERIENCE */}
-        <main id="article-reader-content" className="space-y-6 pt-2">
+        <section id="article-reader-content" className="space-y-6 pt-2">
           <BilingualSentenceList
             sentences={sentencesDTO}
             initialSavedVocabIds={initialSavedVocabIds}
             isAuthenticated={!!session?.user?.id}
           />
-        </main>
+        </section>
 
         {/* 6. EDUCATIONAL FAIR USE NOTICE & FOOTER ATTRIBUTION */}
         <footer className="pt-8 border-t border-border/60 space-y-4">
@@ -445,20 +452,20 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
             </p>
           </div>
 
-          <div className="flex items-center justify-between pt-2">
-            <Link href="/articles">
-              <Button variant="outline" size="sm" className="gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href="/articles">
                 <ArrowLeft className="w-4 h-4" />
                 <span>Quay lại danh sách bài viết</span>
-              </Button>
-            </Link>
+              </Link>
+            </Button>
 
             {article.sourceUrl && (
               <a
                 href={article.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-primary hover:underline inline-flex items-center gap-1"
+                className="text-xs text-primary hover:underline inline-flex items-center gap-1 py-1"
               >
                 <span>Đọc bài gốc tại {article.sourceName}</span>
                 <ExternalLink className="w-3 h-3" />
@@ -467,6 +474,6 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
           </div>
         </footer>
       </article>
-    </main>
+    </div>
   );
 }

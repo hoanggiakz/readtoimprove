@@ -185,7 +185,7 @@ export function SearchBar({
           aria-expanded={isDropdownOpen}
           aria-autocomplete="list"
           aria-controls="autocomplete-suggestions-list"
-          className="w-full pl-10 pr-20 py-2.5 bg-card/80 backdrop-blur-sm border border-border/80 rounded-xl text-sm placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-primary transition-all shadow-xs"
+          className="w-full pl-10 pr-20 py-2.5 bg-card/80 backdrop-blur-sm border border-border/80 rounded-xl text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all shadow-xs"
         />
 
         <div className="absolute right-2.5 flex items-center gap-1.5">

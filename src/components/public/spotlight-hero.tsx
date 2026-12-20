@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { ArticleThumbnail } from '@/components/public/article-thumbnail';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { PublicArticleSummary } from '@/lib/articles';
 import { Clock, Calendar, ArrowRight, Sparkles, BookOpen } from 'lucide-react';
@@ -23,6 +23,12 @@ export function SpotlightHero({ article }: SpotlightHeroProps) {
       }).format(new Date(article.publishedAt))
     : '';
 
+  const thumbnailPlaceholder = (
+    <div className="w-full h-full bg-gradient-to-br from-primary/15 via-muted to-secondary/15 flex items-center justify-center p-8">
+      <BookOpen className="w-20 h-20 text-muted-foreground/30" />
+    </div>
+  );
+
   return (
     <section aria-labelledby="spotlight-heading" className="w-full">
       <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-card via-card to-primary/5 shadow-lg transition-all duration-300 hover:border-primary/40">
@@ -32,7 +38,7 @@ export function SpotlightHero({ article }: SpotlightHeroProps) {
             <div>
               {/* Badge Bar */}
               <div className="flex flex-wrap items-center gap-2 mb-4">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-background text-primary border border-primary/20">
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Bài viết nổi bật</span>
                 </span>
@@ -87,12 +93,12 @@ export function SpotlightHero({ article }: SpotlightHeroProps) {
                 )}
               </div>
 
-              <Link href={`/articles/${article.slug}`}>
-                <Button size="default" className="gap-2 font-medium shadow-sm group">
+              <Button asChild size="default" className="gap-2 font-medium shadow-sm group">
+                <Link href={`/articles/${article.slug}`}>
                   <span>Đọc bài song ngữ</span>
                   <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 
@@ -105,18 +111,17 @@ export function SpotlightHero({ article }: SpotlightHeroProps) {
               aria-hidden="true"
             >
               {article.thumbnailUrl ? (
-                <Image
+                <ArticleThumbnail
                   src={article.thumbnailUrl}
                   alt={article.titleEn}
                   fill
                   sizes="(max-width: 1024px) 100vw, 42vw"
                   priority={true}
                   className="object-cover transition-transform duration-500 hover:scale-105"
+                  fallback={thumbnailPlaceholder}
                 />
               ) : (
-                <div className="w-full h-full bg-gradient-to-br from-primary/15 via-muted to-secondary/15 flex items-center justify-center p-8">
-                  <BookOpen className="w-20 h-20 text-muted-foreground/30" />
-                </div>
+                thumbnailPlaceholder
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent lg:hidden" />
             </Link>

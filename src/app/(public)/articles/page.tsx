@@ -96,7 +96,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
   );
 
   return (
-    <main id="main-content" className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-8">
+    <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-8">
       <JsonLd data={breadcrumbSchema} />
       {/* 1. PAGE HEADER */}
 
@@ -226,7 +226,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
           }}
         />
       </div>
-    </main>
+    </div>
   );
 }
 

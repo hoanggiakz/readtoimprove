@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { VocabularyDetailDTO } from '@/lib/sentence-slicer';
@@ -58,6 +58,32 @@ export function VocabularyPopover({
     };
   }, [onClose, triggerRef]);
 
+  // Keep the card inside the viewport. It opens under the word, aligned to its left
+  // edge; a word near the right edge would otherwise push it off-screen and make the
+  // whole page scroll sideways. Measured from the anchor, not the card, because the
+  // card's zoom-in animation scales its bounding box while it opens.
+  useLayoutEffect(() => {
+    const popover = popoverRef.current;
+    if (!popover) return;
+
+    const place = () => {
+      const anchor = popover.offsetParent;
+      if (!(anchor instanceof HTMLElement)) return;
+      const margin = 16;
+      const viewportWidth = document.documentElement.clientWidth;
+      const anchorLeft = anchor.getBoundingClientRect().left;
+      const width = popover.offsetWidth;
+      let left = 0;
+      if (anchorLeft + width > viewportWidth - margin) left = viewportWidth - margin - width - anchorLeft;
+      if (anchorLeft + left < margin) left = margin - anchorLeft;
+      popover.style.left = `${left}px`;
+    };
+
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, []);
+
   // Audio pronunciation via Web Speech API or audioUrl
   const handlePronounce = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -100,7 +126,7 @@ export function VocabularyPopover({
       ref={popoverRef}
       role="dialog"
       aria-label={`Chi tiết từ vựng ${vocabulary.word}`}
-      className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 top-full mt-2 z-40 w-[300px] sm:w-[350px] max-w-[calc(100vw-2rem)] rounded-xl border border-border/90 bg-popover p-4 shadow-xl backdrop-blur-sm text-popover-foreground transition-all duration-150 animate-in fade-in-50 zoom-in-95"
+      className="absolute left-0 top-full mt-2 z-40 w-[300px] sm:w-[350px] max-w-[calc(100vw-2rem)] rounded-xl border border-border/90 bg-popover p-4 shadow-xl backdrop-blur-sm text-popover-foreground duration-150 animate-in fade-in-50 zoom-in-95"
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-2.5 mb-2.5">

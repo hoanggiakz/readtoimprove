@@ -70,18 +70,18 @@ export default async function AdminDashboardPage() {
 
         {/* Quick Action CTAs */}
         <div className="flex items-center gap-2 flex-wrap">
-          <Link href="/secure-console-x7/articles/new">
-            <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
+          <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
+            <Link href="/secure-console-x7/articles/new">
               <PlusCircle className="h-4 w-4" />
               <span>Tạo bài viết mới</span>
-            </Button>
-          </Link>
-          <Link href="/secure-console-x7/articles">
-            <Button size="sm" variant="outline" className="gap-1.5 border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700">
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="gap-1.5 border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700">
+            <Link href="/secure-console-x7/articles">
               <FileText className="h-4 w-4 text-sky-400" />
               <span>Quản lý bài viết</span>
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </div>
 

@@ -59,7 +59,7 @@ export default async function HomePage() {
   });
 
   return (
-    <main id="main-content" className="flex flex-col gap-12 sm:gap-16 py-6 md:py-12">
+    <div className="flex flex-col gap-12 sm:gap-16 py-6 md:py-12">
       <JsonLd data={websiteSchema} />
       {/* 1. HERO DISCOVERY HEADER & SEARCH */}
       <section className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
@@ -78,7 +78,7 @@ export default async function HomePage() {
 
         {/* Global Search Bar */}
         <div className="max-w-2xl mx-auto pt-2">
-          <SearchBar placeholder="Tìm kiếm theo chủ đề, tiêu đề tiếng Anh hoặc tiếng Việt..." />
+          <SearchBar placeholder="Tìm bài viết…" />
         </div>
       </section>
 
@@ -105,12 +105,12 @@ export default async function HomePage() {
               Bài Viết Mới Nhất
             </h2>
           </div>
-          <Link href="/articles">
-            <Button variant="ghost" size="sm" className="gap-1.5 font-medium group text-primary">
+          <Button asChild variant="ghost" size="sm" className="gap-1.5 font-medium group text-primary">
+            <Link href="/articles">
               <span>Xem tất cả bài viết</span>
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
 
         {/* Article Grid */}
@@ -144,7 +144,7 @@ export default async function HomePage() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
           <div className="rounded-xl border border-border bg-card p-5 space-y-2.5 shadow-xs">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/5 text-primary font-bold text-xs">
               01
             </div>
             <h3 className="font-semibold text-foreground text-sm">Câu Tiếng Anh Gốc</h3>
@@ -154,7 +154,7 @@ export default async function HomePage() {
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5 space-y-2.5 shadow-xs">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/5 text-primary font-bold text-xs">
               02
             </div>
             <h3 className="font-semibold text-foreground text-sm">Bản Dịch Đối Chiếu</h3>
@@ -164,7 +164,7 @@ export default async function HomePage() {
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5 space-y-2.5 shadow-xs">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/5 text-primary font-bold text-xs">
               03
             </div>
             <h3 className="font-semibold text-foreground text-sm">Highlight Từ Vựng</h3>
@@ -174,7 +174,7 @@ export default async function HomePage() {
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5 space-y-2.5 shadow-xs">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/5 text-primary font-bold text-xs">
               04
             </div>
             <h3 className="font-semibold text-foreground text-sm">Tooltip Giải Nghĩa</h3>
@@ -184,7 +184,7 @@ export default async function HomePage() {
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5 space-y-2.5 shadow-xs">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/5 text-primary font-bold text-xs">
               05
             </div>
             <h3 className="font-semibold text-foreground text-sm">Word Bank Cá Nhân</h3>
@@ -260,7 +260,7 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
 

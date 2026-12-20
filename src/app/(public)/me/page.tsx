@@ -63,12 +63,12 @@ export default async function MePage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <Link href="/articles">
-              <Button size="sm" className="gap-1.5 text-xs font-semibold">
+            <Button asChild size="sm" className="gap-1.5 text-xs font-semibold">
+              <Link href="/articles">
                 <BookOpen className="h-4 w-4" />
                 <span>Đọc bài viết mới</span>
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </div>

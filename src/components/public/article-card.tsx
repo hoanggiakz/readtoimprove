@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { ArticleThumbnail } from '@/components/public/article-thumbnail';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { PublicArticleSummary } from '@/lib/articles';
 import { Clock, Calendar, BookOpen } from 'lucide-react';
@@ -21,6 +21,12 @@ export function ArticleCard({ article, priority = false, searchQuery }: ArticleC
       }).format(new Date(article.publishedAt))
     : '';
 
+  const thumbnailPlaceholder = (
+    <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-muted to-secondary/10 flex items-center justify-center">
+      <BookOpen className="w-10 h-10 text-muted-foreground/40" />
+    </div>
+  );
+
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card hover:border-primary/50 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5">
       {/* Thumbnail */}
@@ -31,18 +37,17 @@ export function ArticleCard({ article, priority = false, searchQuery }: ArticleC
         aria-hidden="true"
       >
         {article.thumbnailUrl ? (
-          <Image
+          <ArticleThumbnail
             src={article.thumbnailUrl}
             alt={article.titleEn}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
             priority={priority}
             className="object-cover transition-transform duration-300 group-hover:scale-105"
+            fallback={thumbnailPlaceholder}
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-muted to-secondary/10 flex items-center justify-center">
-            <BookOpen className="w-10 h-10 text-muted-foreground/40" />
-          </div>
+          thumbnailPlaceholder
         )}
 
         {/* Top Overlay Badges */}
@@ -76,7 +81,7 @@ export function ArticleCard({ article, priority = false, searchQuery }: ArticleC
         <h3 className="font-semibold text-base leading-snug line-clamp-2 group-hover:text-primary transition-colors mb-1">
           <Link
             href={`/articles/${article.slug}`}
-            className="focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded"
+            className="focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
           >
             <SearchHighlight text={article.titleEn} query={searchQuery} />
           </Link>
@@ -98,8 +103,9 @@ export function ArticleCard({ article, priority = false, searchQuery }: ArticleC
         )}
 
         {/* Footer Meta */}
-        <div className="mt-auto pt-3 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-          <div className="flex items-center gap-3">
+        <div className="mt-auto pt-3 border-t border-border/50 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          {/* Reading time and date stay on one line; the source name gives way and truncates. */}
+          <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">
             <span className="flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" />
               <span>{article.readingTimeMinutes} phút đọc</span>
@@ -114,7 +120,7 @@ export function ArticleCard({ article, priority = false, searchQuery }: ArticleC
 
           {article.sourceName && (
             <span
-              className="text-[11px] truncate max-w-[120px] font-medium text-foreground/70"
+              className="min-w-0 text-[11px] truncate max-w-[120px] font-medium text-foreground/70"
               title={`Nguồn: ${article.sourceName}`}
             >
               {article.sourceName}

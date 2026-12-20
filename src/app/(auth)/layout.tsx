@@ -26,10 +26,10 @@ export default function AuthLayout({
           </Link>
         </div>
 
-        {/* Card Container */}
-        <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm">
+        {/* Card Container: the page's main landmark, target of the skip link. */}
+        <main id="main-content" className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm">
           {children}
-        </div>
+        </main>
       </div>
     </div>
   );

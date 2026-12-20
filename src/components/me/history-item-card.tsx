@@ -126,12 +126,12 @@ export function HistoryItemCard({ item }: HistoryItemCardProps) {
 
       {/* Action Buttons */}
       <div className="flex items-center gap-2 self-end sm:self-center shrink-0 w-full sm:w-auto justify-end border-t sm:border-t-0 pt-2 sm:pt-0">
-        <Link href={`/articles/${article.slug}`}>
-          <Button size="sm" variant="outline" className="h-8 text-xs font-semibold gap-1.5">
+        <Button asChild size="sm" variant="outline" className="h-8 text-xs font-semibold gap-1.5">
+          <Link href={`/articles/${article.slug}`}>
             <BookOpen className="h-3.5 w-3.5" />
             <span>{completed ? 'Đọc lại' : 'Đọc tiếp'}</span>
-          </Button>
-        </Link>
+          </Link>
+        </Button>
 
         <Button
           size="icon"

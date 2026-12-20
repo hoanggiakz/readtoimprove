@@ -58,12 +58,12 @@ export default async function WordBankPage({ searchParams }: WordBankPageProps) 
       <WordBankFilterBar totalCount={result.total} />
 
       {/* 3. Word Bank List with Cards and Interactive Removal */}
-      <main id="word-bank-content">
+      <div id="word-bank-content">
         <WordBankList
           initialItems={result.items}
           isFiltered={isFiltered}
         />
-      </main>
+      </div>
 
       {/* 4. Accessible Server-Side Pagination */}
       {result.totalPages > 1 && (

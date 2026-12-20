@@ -88,7 +88,7 @@ export function Footer() {
           <p>© {currentYear} ReadToImprove. Nền tảng học tiếng Anh qua tin tức thực tế.</p>
           <div className="flex items-center gap-6">
             <span>Phiên bản 1.0.0</span>
-            <span className="text-emerald-600 dark:text-emerald-400 font-medium">● Hệ thống sẵn sàng</span>
+            <span className="text-emerald-700 dark:text-emerald-400 font-medium">● Hệ thống sẵn sàng</span>
           </div>
         </div>
       </div>

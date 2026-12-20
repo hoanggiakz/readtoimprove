@@ -26,12 +26,12 @@ export function EmptyState({
         {description}
       </p>
       {resetUrl && (
-        <Link href={resetUrl}>
-          <Button variant="outline" size="sm" className="gap-2">
+        <Button asChild variant="outline" size="sm" className="gap-2">
+          <Link href={resetUrl}>
             <RotateCcw className="w-4 h-4" />
             <span>{resetLabel}</span>
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       )}
     </div>
   );
