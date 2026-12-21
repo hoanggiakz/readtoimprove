@@ -149,11 +149,11 @@ Cổng `5433` trên máy được dùng để tránh xung đột với PostgreSQ
 npx prisma migrate deploy
 npx prisma db seed
 ```
-Dữ liệu mẫu gồm 11 chuyên mục, 3 bài báo song ngữ và 18 từ vựng, cùng hai tài khoản:
-- 🧑‍🎓 **Học viên**: `learner@example.com` / `Learner2026!Password`
-- 🛡️ **Admin**: lấy `ADMIN_EMAIL` và `ADMIN_INITIAL_PASSWORD` trong `.env`
+Dữ liệu mẫu gồm 11 chuyên mục, 3 bài báo song ngữ và 18 từ vựng, cùng hai tài khoản. Mã nguồn không chứa mật khẩu nào, bạn tự đặt trong `.env.local` (mỗi mật khẩu ít nhất 16 ký tự):
+- 🛡️ **Admin**: `ADMIN_EMAIL` và `ADMIN_INITIAL_PASSWORD`. Seed dừng lại nếu chưa có tài khoản admin mà thiếu `ADMIN_INITIAL_PASSWORD`.
+- 🧑‍🎓 **Học viên** `learner@example.com`: đặt `SEED_LEARNER_PASSWORD` nếu muốn đăng nhập thử. Nếu không đặt, tài khoản này không có mật khẩu và bị vô hiệu hóa.
 
-Các mật khẩu này công khai, chỉ dùng trên máy cá nhân. Khi seed database production, hãy đặt `ADMIN_INITIAL_PASSWORD` mới và vô hiệu hóa `learner@example.com`.
+Seed từ chối mật khẩu ngắn hơn 16 ký tự và các mật khẩu từng xuất hiện trong repo này.
 
 ### 6. Chạy ứng dụng
 ```bash
