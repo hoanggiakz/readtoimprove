@@ -1,6 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { LogoMark, Wordmark } from "@/components/common/logo";
+import { SiteAnalytics } from "@/components/analytics/site-analytics";
 
 export default function AuthLayout({
   children,
@@ -29,6 +30,7 @@ export default function AuthLayout({
           {children}
         </main>
       </div>
+      <SiteAnalytics />
     </div>
   );
 }

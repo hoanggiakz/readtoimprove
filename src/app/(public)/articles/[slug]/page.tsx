@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { JsonLd } from '@/components/seo/json-ld';
+import { ArticleViewTracker } from '@/components/reader/article-view-tracker';
 
 interface ArticleDetailPageProps {
   params: Promise<{
@@ -402,6 +403,8 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
             </div>
           </div>
         </header>
+
+        <ArticleViewTracker articleId={article.id} />
 
         {/* 3. VIDEO PLAYER, OR HERO THUMBNAIL WHEN THERE IS NO PLAYER */}
         <ArticleVideo videoUrl={article.videoUrl} title={article.titleEn} />

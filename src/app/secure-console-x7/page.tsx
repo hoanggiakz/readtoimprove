@@ -3,6 +3,7 @@ import { ArticleStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/security";
 import { processScheduledArticlesFormAction } from "@/lib/actions/admin";
+import { getViewStats } from "@/lib/article-views";
 import {
   FileText,
   AlignLeft,
@@ -14,6 +15,8 @@ import {
   PlusCircle,
   Clock,
   ArrowRight,
+  Eye,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -31,6 +34,7 @@ export default async function AdminDashboardPage() {
     categoryCount,
     dueScheduledCount,
     auditLogs,
+    viewStats,
   ] = await Promise.all([
     prisma.article.count(),
     prisma.sentence.count(),
@@ -47,6 +51,7 @@ export default async function AdminDashboardPage() {
       take: 6,
       orderBy: { createdAt: "desc" },
     }),
+    getViewStats(now),
   ]);
 
   return (
@@ -163,6 +168,54 @@ export default async function AdminDashboardPage() {
           </div>
         </Link>
       </div>
+
+      {/* Reads counted by src/lib/article-views.ts */}
+      <section aria-labelledby="reads-heading" className="rounded-xl border border-slate-800 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Eye className="h-4 w-4 text-sky-400" />
+            <h2 id="reads-heading" className="text-sm font-semibold text-slate-200">Lượt đọc bài</h2>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Mỗi người được tính một lần cho mỗi bài trong một ngày, sau 5 giây mở bài. Không tính bot và quản trị viên.
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { label: "Hôm nay", value: viewStats.today },
+            { label: "7 ngày qua", value: viewStats.last7Days },
+            { label: "30 ngày qua", value: viewStats.last30Days },
+          ].map((stat) => (
+            <div key={stat.label} className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+              <p className="text-[11px] text-slate-400">{stat.label}</p>
+              <p className="text-xl font-bold text-slate-100">{stat.value.toLocaleString("vi-VN")}</p>
+            </div>
+          ))}
+        </div>
+        <div className="space-y-2">
+          <h3 className="text-xs font-semibold text-slate-300">Đọc nhiều nhất 7 ngày qua</h3>
+          {viewStats.topArticles.length === 0 ? (
+            <p className="text-xs text-slate-500">Chưa có lượt đọc nào trong 7 ngày qua.</p>
+          ) : (
+            <ol className="space-y-1.5">
+              {viewStats.topArticles.map((article, i) => (
+                <li key={article.id} className="flex items-center gap-3 text-xs">
+                  <span className="w-4 shrink-0 text-right font-mono text-slate-500">{i + 1}</span>
+                  <Link
+                    href={`/articles/${article.slug}`}
+                    target="_blank"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 text-slate-200 hover:text-sky-300"
+                  >
+                    <span className="truncate">{article.titleEn}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0 text-slate-500" />
+                  </Link>
+                  <span className="shrink-0 font-mono text-sky-300">{article.views.toLocaleString("vi-VN")}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </section>
 
       {/* Security Status & Audit Log Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
