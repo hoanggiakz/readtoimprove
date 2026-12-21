@@ -164,6 +164,13 @@ describe("generateAiArticleAction", () => {
     expect(result.data?.preview.cefrLevel).toBe("B1");
   });
 
+  it("stores the source link without tracking parameters and checks duplicates with it", async () => {
+    await generateAiArticleAction({ ...validInput, sourceUrl: `${validInput.sourceUrl}?utm_source=chatgpt.com&fbclid=x` });
+
+    expect(mockPrisma.article.findFirst.mock.calls[0][0].where.sourceUrl.in).toContain(validInput.sourceUrl);
+    expect(mockPrisma.tx.article.create.mock.calls[0][0].data.sourceUrl).toBe(validInput.sourceUrl);
+  });
+
   it("stops before the AI call when the source URL was already used", async () => {
     const existing = { id: "art-old", slug: "old-article", titleEn: "Old article" };
     mockPrisma.article.findFirst.mockResolvedValue(existing);
@@ -237,6 +244,12 @@ describe("fetchSourceArticleAction", () => {
     vi.clearAllMocks();
     mockRateLimit.mockResolvedValue({ success: true });
     mockFetchSource.mockResolvedValue(article);
+  });
+
+  it("drops tracking parameters before reading the link", async () => {
+    await fetchSourceArticleAction(`${article.url}?utm_source=chatgpt.com`);
+
+    expect(mockFetchSource).toHaveBeenCalledWith(article.url);
   });
 
   it("returns the extracted article", async () => {

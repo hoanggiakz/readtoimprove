@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { stripTrackingParams } from "@/lib/url-utils";
 
 export const aiArticleRequestSchema = z.object({
   sourceName: z.string().trim().min(2, "Tên nguồn tin là bắt buộc").max(100),
-  sourceUrl: z.string().trim().url("URL nguồn tin không hợp lệ").max(500),
+  sourceUrl: z.string().trim().url("URL nguồn tin không hợp lệ").max(500).transform(stripTrackingParams),
   sourceText: z
     .string()
     .trim()
@@ -23,6 +24,7 @@ export const sourceLinkSchema = z
   .trim()
   .url("Link bài gốc không hợp lệ")
   .max(500, "Link bài gốc quá dài")
-  .refine((url) => /^https?:\/\//i.test(url), "Chỉ hỗ trợ link http:// hoặc https://");
+  .refine((url) => /^https?:\/\//i.test(url), "Chỉ hỗ trợ link http:// hoặc https://")
+  .transform(stripTrackingParams);
 
 export type AiArticleRequest = z.infer<typeof aiArticleRequestSchema>;

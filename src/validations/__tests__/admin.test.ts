@@ -27,6 +27,17 @@ describe("Admin Validation Schemas", () => {
     }
   });
 
+  it("removes tracking parameters from the source link of a hand-made article", () => {
+    const result = articleInputSchema.safeParse({
+      slug: "vietnam-green-energy",
+      titleEn: "Vietnam's Green Energy Shift",
+      titleVi: "Chuyển dịch năng lượng xanh tại Việt Nam",
+      sourceName: "CleanTech",
+      sourceUrl: "https://example.com/energy?id=7&utm_source=chatgpt.com",
+    });
+    expect(result.success && result.data.sourceUrl).toBe("https://example.com/energy?id=7");
+  });
+
   // TC-VAL-ADM-02: articleInputSchema rejects invalid slug format
   it("TC-VAL-ADM-02: rejects invalid slug formats (uppercase, spaces, special chars)", () => {
     expect(
