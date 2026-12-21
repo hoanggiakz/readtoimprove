@@ -19,7 +19,7 @@ export const aiArticleRequestSchema = z.object({
 
 /** The link the admin pastes; the server downloads it (src/lib/source-article.ts). */
 export const sourceLinkSchema = z
-  .string({ invalid_type_error: "Link bài gốc không hợp lệ" })
+  .string({ error: "Link bài gốc không hợp lệ" })
   .trim()
   .url("Link bài gốc không hợp lệ")
   .max(500, "Link bài gốc quá dài")

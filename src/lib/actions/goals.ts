@@ -33,7 +33,7 @@ export async function updateReadingGoalAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Mục tiêu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Mục tiêu không hợp lệ.',
     };
   }
   const { weeklyGoal } = parsed.data;

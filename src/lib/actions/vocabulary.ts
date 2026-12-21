@@ -39,7 +39,7 @@ export async function saveVocabularyAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Dữ liệu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Dữ liệu không hợp lệ.',
     };
   }
   const { vocabularyId } = parsed.data;
@@ -141,7 +141,7 @@ export async function unsaveVocabularyAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Dữ liệu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Dữ liệu không hợp lệ.',
     };
   }
   const { vocabularyId } = parsed.data;

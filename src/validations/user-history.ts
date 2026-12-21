@@ -45,7 +45,7 @@ export const historyQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
   category: z.string().regex(/^[a-z0-9-]*$/, 'Slug danh mục không hợp lệ.').optional(),
-  level: z.nativeEnum(CefrLevel).optional(),
+  level: z.enum(CefrLevel).optional(),
 });
 
 export type HistoryQueryInput = z.infer<typeof historyQuerySchema>;

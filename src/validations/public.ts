@@ -18,7 +18,7 @@ export const publicArticlesQuerySchema = z.object({
     .optional()
     .transform((val) => (val && val.length > 0 ? val : undefined)),
   level: z
-    .nativeEnum(CefrLevel)
+    .enum(CefrLevel)
     .optional()
     .catch(undefined),
   page: z

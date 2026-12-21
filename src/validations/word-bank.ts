@@ -11,7 +11,7 @@ export const wordBankQuerySchema = z.object({
       if (!v || v.length < 2) return undefined;
       return v;
     }),
-  cefr: z.union([z.nativeEnum(CefrLevel), z.literal('ALL')]).default('ALL'),
+  cefr: z.union([z.enum(CefrLevel), z.literal('ALL')]).default('ALL'),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });

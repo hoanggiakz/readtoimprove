@@ -13,7 +13,7 @@ export const searchParamsSchema = z.object({
     .max(50)
     .regex(/^[a-z0-9-]*$/, 'Slug chuyên mục không hợp lệ')
     .optional(),
-  level: z.nativeEnum(CefrLevel).optional(),
+  level: z.enum(CefrLevel).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });

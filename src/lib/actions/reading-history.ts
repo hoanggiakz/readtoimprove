@@ -46,7 +46,7 @@ export async function recordReadingProgressAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Dữ liệu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Dữ liệu không hợp lệ.',
     };
   }
   const { articleId, readPercentage } = parsed.data;
@@ -153,7 +153,7 @@ export async function clearReadingHistoryAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Dữ liệu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Dữ liệu không hợp lệ.',
     };
   }
   const { articleId, timeframe } = parsed.data;

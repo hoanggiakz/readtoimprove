@@ -43,7 +43,7 @@ export async function favoriteArticleAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Dữ liệu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Dữ liệu không hợp lệ.',
     };
   }
   const { articleId } = parsed.data;
@@ -135,7 +135,7 @@ export async function unfavoriteArticleAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Dữ liệu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Dữ liệu không hợp lệ.',
     };
   }
   const { articleId } = parsed.data;
