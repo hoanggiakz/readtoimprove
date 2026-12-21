@@ -1,6 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
-import { BookOpen } from "lucide-react";
+import { LogoMark, Wordmark } from "@/components/common/logo";
 
 export default function AuthLayout({
   children,
@@ -16,11 +16,9 @@ export default function AuthLayout({
             href="/"
             className="inline-flex items-center gap-2.5 font-bold text-xl tracking-tight text-foreground transition-opacity hover:opacity-90"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-              <BookOpen className="h-5 w-5" />
-            </div>
+            <LogoMark className="h-10 w-10 shrink-0 drop-shadow-sm" />
             <div className="flex flex-col text-left">
-              <span className="leading-none text-xl">ReadToImprove</span>
+              <Wordmark className="leading-none text-xl" />
               <span className="text-[10px] font-medium text-muted-foreground">Đọc Báo Song Ngữ Anh–Việt</span>
             </div>
           </Link>

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BookOpen, Bookmark } from "lucide-react";
+import { Bookmark } from "lucide-react";
+import { LogoMark, Wordmark } from "@/components/common/logo";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { SearchCommandDialog } from "@/components/search/search-command-dialog";
 import { Button } from "@/components/ui/button";
@@ -20,11 +21,9 @@ export async function Header() {
             className="flex items-center gap-2.5 font-bold text-xl tracking-tight text-foreground transition-opacity hover:opacity-90"
             aria-label="ReadToImprove Home"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-              <BookOpen className="h-5 w-5" />
-            </div>
+            <LogoMark className="h-9 w-9 shrink-0 drop-shadow-sm" />
             <div className="flex flex-col">
-              <span className="leading-none text-lg">ReadToImprove</span>
+              <Wordmark className="leading-none text-lg" />
               <span className="text-[10px] font-medium text-muted-foreground">Đọc Báo Song Ngữ Anh–Việt</span>
             </div>
           </Link>
