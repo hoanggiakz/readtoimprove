@@ -27,9 +27,13 @@ async function runAuthVerification() {
   console.log("================================================================================\n");
 
   const adminEmail = process.env.ADMIN_EMAIL || "admin@readtoimprove.com";
-  const adminPassword = process.env.ADMIN_INITIAL_PASSWORD || "AdminDevSecret2026!ChangeMe";
+  // The passwords the seed used; none is written in this public repository.
+  const adminPassword = process.env.ADMIN_INITIAL_PASSWORD ?? "";
   const testUserEmail = "learner@example.com";
-  const testUserPassword = "Learner2026!Password";
+  const testUserPassword = process.env.SEED_LEARNER_PASSWORD ?? "";
+  if (!adminPassword || !testUserPassword) {
+    console.warn("Set ADMIN_INITIAL_PASSWORD and SEED_LEARNER_PASSWORD to the seed's passwords, or the login checks fail.\n");
+  }
 
   // TC-AUTH-01: Admin Authentication & Token Issuance
   try {

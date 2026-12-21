@@ -113,7 +113,7 @@ Verify that all migrations in `prisma/migrations/` succeed (5 as of 2026-12-19, 
 
 ## 6. (Optional) Seeding Initial Educational Content
 
-The seed is the only way to create the first ADMIN account (registration creates USER accounts). It also adds 3 bilingual articles, 5 categories and 18 vocabulary words, and a test learner `learner@example.com` whose password is published in the README. In the same shell as section 5:
+The seed is the only way to create the first ADMIN account (registration creates USER accounts). It also adds 3 bilingual articles, 5 categories and 18 vocabulary words, and a sample learner `learner@example.com` that is created inactive and without a password unless `SEED_LEARNER_PASSWORD` is set (do not set it for production). In the same shell as section 5:
 
 ```powershell
 $env:ADMIN_EMAIL = Read-Host "Admin email"
@@ -122,4 +122,4 @@ npx prisma db seed
 Remove-Item Env:DATABASE_URL, Env:DATABASE_URL_UNPOOLED, Env:ADMIN_EMAIL, Env:ADMIN_INITIAL_PASSWORD
 ```
 
-Without `ADMIN_INITIAL_PASSWORD` the seed falls back to a password hard-coded in `prisma/seed.ts`. After the first deploy, sign in as admin and **deactivate `learner@example.com`** in `/secure-console-x7/users`.
+If the admin account does not exist yet, the seed stops unless `ADMIN_INITIAL_PASSWORD` is set. It refuses passwords shorter than 16 characters and any password that has appeared in this repository. An existing admin keeps its password: the seed never changes it.

@@ -1,5 +1,7 @@
 import { PrismaClient, Role, ArticleStatus, CefrLevel } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
+import { BCRYPT_COST } from "../src/lib/password";
+import { readSeedPassword } from "../src/lib/seed-credentials";
 
 const prisma = new PrismaClient();
 
@@ -375,9 +377,20 @@ async function main() {
   console.log(`✓ Seeded ${categoriesData.length} categories.`);
 
   // 2. Seed Users (Admin + Test User)
+  // The repository is public: no password is written here. The admin's comes
+  // from ADMIN_INITIAL_PASSWORD and is only needed to create the account.
   const adminEmail = process.env.ADMIN_EMAIL || "admin@readtoimprove.com";
-  const adminPassword = process.env.ADMIN_INITIAL_PASSWORD || "AdminDevSecret2026!ChangeMe";
-  const adminHash = await bcrypt.hash(adminPassword, 12);
+  const existingAdmin = await prisma.user.findUnique({ where: { email: adminEmail } });
+  let adminPasswordHash: string | null = null;
+  if (!existingAdmin) {
+    const adminPassword = readSeedPassword("ADMIN_INITIAL_PASSWORD");
+    if (!adminPassword) {
+      throw new Error(
+        `No admin account ${adminEmail} yet: set ADMIN_INITIAL_PASSWORD (16+ characters) to create it.`,
+      );
+    }
+    adminPasswordHash = await bcrypt.hash(adminPassword, BCRYPT_COST);
+  }
 
   const adminUser = await prisma.user.upsert({
     where: { email: adminEmail },
@@ -385,23 +398,29 @@ async function main() {
     create: {
       email: adminEmail,
       name: "Project Administrator",
-      passwordHash: adminHash,
+      passwordHash: adminPasswordHash,
       role: Role.ADMIN,
       isActive: true,
     },
   });
 
+  // The sample learner owns the demo reading history and saved words. Without
+  // SEED_LEARNER_PASSWORD it has no password and is inactive, so nobody can
+  // sign in as it; re-seeding also removes a password set by an older seed.
   const testUserEmail = "learner@example.com";
-  const testUserHash = await bcrypt.hash("Learner2026!Password", 12);
+  const learnerPassword = readSeedPassword("SEED_LEARNER_PASSWORD");
+  const testUserHash = learnerPassword ? await bcrypt.hash(learnerPassword, BCRYPT_COST) : null;
   const testUser = await prisma.user.upsert({
     where: { email: testUserEmail },
-    update: { role: Role.USER },
+    update: learnerPassword
+      ? { role: Role.USER }
+      : { role: Role.USER, passwordHash: null, isActive: false },
     create: {
       email: testUserEmail,
       name: "English Learner (IELTS)",
       passwordHash: testUserHash,
       role: Role.USER,
-      isActive: true,
+      isActive: Boolean(learnerPassword),
     },
   });
   console.log(`✓ Seeded Admin (${adminUser.email}) and Test User (${testUser.email}).`);

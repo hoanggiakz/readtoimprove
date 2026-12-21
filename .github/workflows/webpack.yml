@@ -63,6 +63,14 @@ jobs:
     - name: Apply database migrations
       run: npx prisma migrate deploy
 
+    # The seed refuses to create the admin without a password and no password
+    # is written in this public repository: a random one per run, never shown.
+    - name: Generate ephemeral seed admin password
+      run: |
+        password="$(openssl rand -hex 24)"
+        echo "::add-mask::$password"
+        echo "ADMIN_INITIAL_PASSWORD=$password" >> "$GITHUB_ENV"
+
     # Sample content so prerendered pages are built with real rows.
     - name: Seed database
       run: npx prisma db seed
