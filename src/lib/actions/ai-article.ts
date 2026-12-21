@@ -7,16 +7,32 @@ import { requireAdmin, logAudit } from "@/lib/security";
 import { rateLimit } from "@/lib/rate-limit";
 import { buildArticleDraft } from "@/lib/ai/bilingual-article";
 import { AiGenerationError, generateBilingualArticle } from "@/lib/ai/generate-article";
-import { aiArticleRequestSchema } from "@/validations/ai-article";
+import { fetchSourceArticle, SourceFetchError, type SourceArticle } from "@/lib/source-article";
+import { aiArticleRequestSchema, sourceLinkSchema } from "@/validations/ai-article";
 import type { ActionResult } from "@/lib/actions/admin";
 
 const AI_GENERATIONS_PER_HOUR = 10;
+const SOURCE_FETCHES_PER_HOUR = 40;
+
+/** What the admin sees of a new draft before choosing to publish it. */
+export interface AiArticlePreview {
+  titleEn: string;
+  titleVi: string;
+  excerptVi: string;
+  cefrLevel: string;
+  thumbnailUrl: string | null;
+  sourceName: string;
+  categories: string[];
+  paragraphs: { en: string; vi: string }[];
+  words: string[];
+}
 
 export type AiArticleResult = ActionResult<{
   id: string;
   slug: string;
   vocabularyCount: number;
   droppedVocabulary: string[];
+  preview: AiArticlePreview;
 }> & {
   /** Set when an article from the same source URL already exists. */
   duplicateOf?: { id: string; slug: string; titleEn: string };
@@ -36,6 +52,32 @@ async function uniqueSlug(base: string): Promise<string> {
     if (!taken) return candidate;
   }
   return `${base}-${Date.now().toString(36)}`;
+}
+
+/**
+ * Downloads a news article from a link and extracts its text, source name,
+ * date and lead image, so the admin only has to paste the link.
+ */
+export async function fetchSourceArticleAction(rawUrl: unknown): Promise<ActionResult<SourceArticle>> {
+  const admin = await requireAdmin();
+
+  const parse = sourceLinkSchema.safeParse(rawUrl);
+  if (!parse.success) {
+    return { success: false, error: parse.error.issues[0]?.message ?? "Link bài gốc không hợp lệ." };
+  }
+
+  const limit = await rateLimit(`ai-source:${admin.id}`, SOURCE_FETCHES_PER_HOUR, 60 * 60);
+  if (!limit.success) {
+    return { success: false, error: "Bạn đã đọc quá nhiều link trong một giờ qua. Vui lòng thử lại sau." };
+  }
+
+  try {
+    return { success: true, data: await fetchSourceArticle(parse.data) };
+  } catch (error) {
+    if (error instanceof SourceFetchError) return { success: false, error: error.message };
+    console.error("Reading the source article failed:", error);
+    return { success: false, error: "Không đọc được bài từ link này. Hãy dán nội dung bài thủ công." };
+  }
 }
 
 /**
@@ -80,7 +122,7 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
   }
 
   const categories = await prisma.category.findMany({
-    select: { id: true, slug: true, nameEn: true, description: true },
+    select: { id: true, slug: true, nameEn: true, nameVi: true, description: true },
     orderBy: { orderIndex: "asc" },
   });
 
@@ -110,7 +152,8 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
     return { success: false, error: error instanceof Error ? error.message : "AI trả về bài viết rỗng." };
   }
 
-  const categoryIds = categories.filter((c) => draft.categorySlugs.includes(c.slug)).map((c) => c.id);
+  const chosenCategories = categories.filter((c) => draft.categorySlugs.includes(c.slug));
+  const categoryIds = chosenCategories.map((c) => c.id);
 
   const saveDraft = async () => {
     const slug = await uniqueSlug(draft.slugBase);
@@ -142,7 +185,8 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
             originalPublishedAt: input.originalPublishedAt ? new Date(input.originalPublishedAt) : null,
             thumbnailUrl: input.thumbnailUrl || null,
             videoUrl: input.videoUrl || null,
-            cefrLevel: draft.cefrLevel,
+            // The level the admin chose, not the AI's own estimate of its text.
+            cefrLevel: input.targetLevel,
             status: ArticleStatus.DRAFT,
             readingTimeMinutes: draft.readingTimeMinutes,
             categories: { create: categoryIds.map((id) => ({ category: { connect: { id } } })) },
@@ -213,6 +257,31 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
       slug: article.slug,
       vocabularyCount: draft.vocabulary.length,
       droppedVocabulary: draft.droppedVocabulary,
+      preview: {
+        titleEn: draft.titleEn,
+        titleVi: draft.titleVi,
+        excerptVi: draft.excerptVi,
+        cefrLevel: input.targetLevel,
+        thumbnailUrl: input.thumbnailUrl || null,
+        sourceName: input.sourceName,
+        categories: chosenCategories.map((c) => c.nameVi || c.nameEn),
+        paragraphs: toParagraphs(draft.sentences),
+        words: draft.vocabulary.map((v) => v.word),
+      },
     },
   };
+}
+
+function toParagraphs(sentences: { textEn: string; textVi: string; startsParagraph: boolean }[]) {
+  const paragraphs: { en: string; vi: string }[] = [];
+  for (const s of sentences) {
+    const last = paragraphs.at(-1);
+    if (!last || s.startsParagraph) {
+      paragraphs.push({ en: s.textEn, vi: s.textVi });
+    } else {
+      last.en += ` ${s.textEn}`;
+      last.vi += ` ${s.textVi}`;
+    }
+  }
+  return paragraphs;
 }

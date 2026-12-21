@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { AiArticleOutput } from "@/lib/ai/bilingual-article";
 
-const { mockPrisma, mockGenerate, mockRateLimit } = vi.hoisted(() => {
+const { mockPrisma, mockGenerate, mockRateLimit, mockFetchSource } = vi.hoisted(() => {
   const tx = {
     vocabulary: { findFirst: vi.fn(), create: vi.fn() },
     article: { create: vi.fn() },
@@ -16,6 +16,7 @@ const { mockPrisma, mockGenerate, mockRateLimit } = vi.hoisted(() => {
     },
     mockGenerate: vi.fn(),
     mockRateLimit: vi.fn(),
+    mockFetchSource: vi.fn(),
   };
 });
 
@@ -31,7 +32,13 @@ vi.mock("@/lib/ai/generate-article", async () => {
   return { AiGenerationError, generateBilingualArticle: mockGenerate };
 });
 
-import { generateAiArticleAction } from "@/lib/actions/ai-article";
+vi.mock("@/lib/source-article", async () => {
+  class SourceFetchError extends Error {}
+  return { SourceFetchError, fetchSourceArticle: mockFetchSource };
+});
+
+import { fetchSourceArticleAction, generateAiArticleAction } from "@/lib/actions/ai-article";
+import { SourceFetchError } from "@/lib/source-article";
 import { AiGenerationError } from "@/lib/ai/generate-article";
 import { logAudit } from "@/lib/security";
 
@@ -72,7 +79,9 @@ describe("generateAiArticleAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRateLimit.mockResolvedValue({ success: true });
-    mockPrisma.category.findMany.mockResolvedValue([{ id: "cat-econ", slug: "economy", nameEn: "Economy" }]);
+    mockPrisma.category.findMany.mockResolvedValue([
+      { id: "cat-econ", slug: "economy", nameEn: "Economy", nameVi: "Kinh tế" },
+    ]);
     mockPrisma.article.findUnique.mockResolvedValue(null);
     mockPrisma.article.findFirst.mockResolvedValue(null);
     mockPrisma.$transaction.mockImplementation((fn: (t: typeof mockPrisma.tx) => unknown) => fn(mockPrisma.tx));
@@ -123,6 +132,36 @@ describe("generateAiArticleAction", () => {
     expect(data.sentences.create[0].vocabularies.create).toEqual([
       { vocabularyId: "vocab-new", startOffset: 13, endOffset: 21, highlightedText: "attracts" },
     ]);
+  });
+
+  it("returns a preview grouped into paragraphs for the confirm step", async () => {
+    const result = await generateAiArticleAction({ ...validInput, thumbnailUrl: "https://cdn.example.com/a.jpg" });
+
+    expect(result.data?.preview).toEqual({
+      titleEn: aiOutput.titleEn,
+      titleVi: aiOutput.titleVi,
+      excerptVi: aiOutput.excerptVi,
+      cefrLevel: "B2",
+      thumbnailUrl: "https://cdn.example.com/a.jpg",
+      sourceName: "VnExpress International",
+      categories: ["Kinh tế"],
+      paragraphs: [
+        {
+          en: "Free parking attracts many families. Shoppers also enjoy rest areas.",
+          vi: "Bãi đỗ xe miễn phí thu hút nhiều gia đình. Người mua sắm cũng thích khu nghỉ ngơi.",
+        },
+      ],
+      words: ["attracts"],
+    });
+  });
+
+  it("labels the article with the level the admin chose, not the AI's estimate", async () => {
+    mockGenerate.mockResolvedValue({ output: { ...aiOutput, cefrLevel: "B2" }, model: "m", inputTokens: 1, outputTokens: 1 });
+
+    const result = await generateAiArticleAction({ ...validInput, targetLevel: "B1" });
+
+    expect(mockPrisma.tx.article.create.mock.calls[0][0].data.cefrLevel).toBe("B1");
+    expect(result.data?.preview.cefrLevel).toBe("B1");
   });
 
   it("stops before the AI call when the source URL was already used", async () => {
@@ -181,5 +220,63 @@ describe("generateAiArticleAction", () => {
     const data = mockPrisma.tx.article.create.mock.calls[0][0].data;
     expect(data.slug).toBe("aeon-mall-wins-shoppers-with-free-comforts-2");
     expect(data.sentences.create[0].vocabularies.create[0].vocabularyId).toBe("vocab-old");
+  });
+});
+
+describe("fetchSourceArticleAction", () => {
+  const article = {
+    url: "https://e.vnexpress.net/news/business/example-123.html",
+    title: "Example",
+    sourceName: "VnExpress International",
+    publishedAt: "2026-12-21T08:28:25.000Z",
+    imageUrl: "https://vcdn.example.com/a.jpg",
+    text: "A".repeat(400),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRateLimit.mockResolvedValue({ success: true });
+    mockFetchSource.mockResolvedValue(article);
+  });
+
+  it("returns the extracted article", async () => {
+    const result = await fetchSourceArticleAction(` ${article.url} `);
+
+    expect(result).toEqual({ success: true, data: article });
+    expect(mockFetchSource).toHaveBeenCalledWith(article.url);
+    expect(mockRateLimit).toHaveBeenCalledWith("ai-source:admin-1", 40, 3600);
+  });
+
+  it.each([42, "", "not a link", "javascript:alert(1)"])("rejects %j without fetching", async (input) => {
+    const result = await fetchSourceArticleAction(input);
+
+    expect(result.success).toBe(false);
+    expect(mockFetchSource).not.toHaveBeenCalled();
+  });
+
+  it("passes on the reader's message", async () => {
+    mockFetchSource.mockRejectedValue(new SourceFetchError("Link này trỏ tới địa chỉ nội bộ nên không được phép tải."));
+
+    const result = await fetchSourceArticleAction("http://intranet.example/a");
+
+    expect(result).toEqual({ success: false, error: "Link này trỏ tới địa chỉ nội bộ nên không được phép tải." });
+  });
+
+  it("hides unexpected errors", async () => {
+    mockFetchSource.mockRejectedValue(new Error("socket hang up at 10.0.0.5"));
+
+    const result = await fetchSourceArticleAction(article.url);
+
+    expect(result.success).toBe(false);
+    expect(result.error).not.toMatch(/10\.0\.0\.5/);
+  });
+
+  it("stops when the hourly limit is reached", async () => {
+    mockRateLimit.mockResolvedValue({ success: false });
+
+    const result = await fetchSourceArticleAction(article.url);
+
+    expect(result.success).toBe(false);
+    expect(mockFetchSource).not.toHaveBeenCalled();
   });
 });

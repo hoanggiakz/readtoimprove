@@ -2,8 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Sparkles } from "lucide-react";
-import { generateAiArticleAction, type AiArticleResult } from "@/lib/actions/ai-article";
+import { AlertCircle, ArrowLeft, FileText, Loader2, Sparkles } from "lucide-react";
+import {
+  fetchSourceArticleAction,
+  generateAiArticleAction,
+  type AiArticleResult,
+} from "@/lib/actions/ai-article";
+import { AiArticlePreview } from "@/components/admin/ai-article-preview";
 import { VideoUrlHint } from "@/components/admin/video-url-hint";
 import { Button } from "@/components/ui/button";
 
@@ -21,20 +26,43 @@ const inputClass =
 
 type Generated = NonNullable<AiArticleResult["data"]>;
 type Duplicate = NonNullable<AiArticleResult["duplicateOf"]>;
+type Phase = "idle" | "reading" | "writing";
 
 const CONNECTION_ERROR =
   "Mất kết nối với máy chủ hoặc quá thời gian chờ (tối đa 5 phút). Bài có thể vẫn đã được lưu: hãy kiểm tra danh sách bài viết trước khi thử lại.";
 
-export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) {
-  const [sourceName, setSourceName] = React.useState("VnExpress International");
-  const [sourceUrl, setSourceUrl] = React.useState("");
-  const [publishedDate, setPublishedDate] = React.useState("");
-  const [targetLevel, setTargetLevel] = React.useState<(typeof LEVELS)[number]["value"]>("B2");
-  const [sourceText, setSourceText] = React.useState("");
-  const [editorNotes, setEditorNotes] = React.useState("");
-  const [thumbnailUrl, setThumbnailUrl] = React.useState("");
-  const [videoUrl, setVideoUrl] = React.useState("");
+/** yyyy-mm-dd of an ISO time in Vietnam, for the date input. */
+function vietnamDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+}
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) {
+  const [sourceUrl, setSourceUrl] = React.useState("");
+  const [targetLevel, setTargetLevel] = React.useState<(typeof LEVELS)[number]["value"]>("B2");
+
+  // Filled in from the link; the admin may still change any of them.
+  const [sourceName, setSourceName] = React.useState("");
+  const [publishedDate, setPublishedDate] = React.useState("");
+  const [thumbnailUrl, setThumbnailUrl] = React.useState("");
+  const [sourceText, setSourceText] = React.useState("");
+  const [videoUrl, setVideoUrl] = React.useState("");
+  const [editorNotes, setEditorNotes] = React.useState("");
+  /** Fields the admin typed into, which a fetched article must not overwrite. */
+  const [touched, setTouched] = React.useState<Set<string>>(() => new Set());
+  /** The link sourceText was read from, or null when it was pasted by hand. */
+  const [fetchedUrl, setFetchedUrl] = React.useState<string | null>(null);
+  const [fetchedTitle, setFetchedTitle] = React.useState<string | null>(null);
+  const [showMore, setShowMore] = React.useState(false);
+
+  const [phase, setPhase] = React.useState<Phase>("idle");
   const [isPending, startTransition] = React.useTransition();
   const [elapsed, setElapsed] = React.useState(0);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -43,13 +71,47 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
   const [duplicateOf, setDuplicateOf] = React.useState<Duplicate | null>(null);
 
   React.useEffect(() => {
-    if (!isPending) return;
+    if (phase !== "writing") return;
     setElapsed(0);
     const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(timer);
-  }, [isPending]);
+  }, [phase]);
 
+  const touch = (field: string) => setTouched((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
   const sourceLength = sourceText.trim().length;
+  const pastedByHand = sourceLength > 0 && fetchedUrl === null;
+
+  const changeUrl = (value: string) => {
+    setSourceUrl(value);
+    setDuplicateOf(null);
+    // Text read from the old link no longer belongs to this one.
+    if (fetchedUrl !== null && value.trim() !== fetchedUrl) {
+      setFetchedUrl(null);
+      setFetchedTitle(null);
+      setSourceText("");
+      if (!touched.has("thumbnailUrl")) setThumbnailUrl("");
+      if (!touched.has("publishedDate")) setPublishedDate("");
+      if (!touched.has("sourceName")) setSourceName("");
+    }
+  };
+
+  const reset = () => {
+    setSourceUrl("");
+    setSourceName("");
+    setPublishedDate("");
+    setThumbnailUrl("");
+    setSourceText("");
+    setVideoUrl("");
+    setEditorNotes("");
+    setTouched(new Set());
+    setFetchedUrl(null);
+    setFetchedTitle(null);
+    setShowMore(false);
+    setErrorMessage(null);
+    setFieldErrors({});
+    setGenerated(null);
+    setDuplicateOf(null);
+  };
 
   const submit = (allowDuplicate: boolean) => {
     setErrorMessage(null);
@@ -58,32 +120,73 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
     setDuplicateOf(null);
 
     startTransition(async () => {
-      let result: AiArticleResult;
-      try {
-        result = await generateAiArticleAction({
-          sourceName,
-          sourceUrl,
-          sourceText,
-          targetLevel,
-          editorNotes: editorNotes || null,
-          originalPublishedAt: publishedDate ? new Date(`${publishedDate}T00:00:00+07:00`).toISOString() : null,
-          thumbnailUrl,
-          videoUrl,
-          allowDuplicate,
-        });
-      } catch {
-        // The request itself failed: network loss or the 5-minute function limit.
-        setErrorMessage(CONNECTION_ERROR);
-        return;
-      }
+      let url = sourceUrl.trim();
+      let text = sourceText;
+      let name = sourceName.trim();
+      let date = publishedDate;
+      let thumbnail = thumbnailUrl;
 
-      if (result.success && result.data) {
-        setGenerated(result.data);
-      } else if (result.duplicateOf) {
-        setDuplicateOf(result.duplicateOf);
-      } else {
-        setErrorMessage(result.error || "Không tạo được bài viết.");
-        setFieldErrors(result.errors || {});
+      try {
+        // Read the link unless its text is already here or was pasted by hand.
+        if (!pastedByHand && fetchedUrl !== url) {
+          setPhase("reading");
+          let read;
+          try {
+            read = await fetchSourceArticleAction(url);
+          } catch {
+            setErrorMessage("Mất kết nối với máy chủ khi đọc bài gốc. Vui lòng thử lại.");
+            return;
+          }
+          if (!read.success || !read.data) {
+            setErrorMessage(read.error || "Không đọc được bài từ link này.");
+            setShowMore(true);
+            return;
+          }
+          const article = read.data;
+          url = article.url;
+          text = article.text;
+          setSourceUrl(url);
+          setSourceText(text);
+          setFetchedUrl(url);
+          setFetchedTitle(article.title);
+          if (!touched.has("sourceName")) setSourceName((name = article.sourceName));
+          if (!touched.has("thumbnailUrl")) setThumbnailUrl((thumbnail = article.imageUrl ?? ""));
+          if (!touched.has("publishedDate")) {
+            setPublishedDate((date = article.publishedAt ? vietnamDate(article.publishedAt) : ""));
+          }
+        }
+
+        setPhase("writing");
+        let result: AiArticleResult;
+        try {
+          result = await generateAiArticleAction({
+            sourceName: name || hostOf(url) || "Nguồn khác",
+            sourceUrl: url,
+            sourceText: text,
+            targetLevel,
+            editorNotes: editorNotes || null,
+            originalPublishedAt: date ? new Date(`${date}T00:00:00+07:00`).toISOString() : null,
+            thumbnailUrl: thumbnail,
+            videoUrl,
+            allowDuplicate,
+          });
+        } catch {
+          // The request itself failed: network loss or the 5-minute function limit.
+          setErrorMessage(CONNECTION_ERROR);
+          return;
+        }
+
+        if (result.success && result.data) {
+          setGenerated(result.data);
+        } else if (result.duplicateOf) {
+          setDuplicateOf(result.duplicateOf);
+        } else {
+          setErrorMessage(result.error || "Không tạo được bài viết.");
+          setFieldErrors(result.errors || {});
+          if (result.errors && Object.keys(result.errors).some((k) => k !== "sourceUrl")) setShowMore(true);
+        }
+      } finally {
+        setPhase("idle");
       }
     });
   };
@@ -95,6 +198,14 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
 
   const fieldError = (name: string) =>
     fieldErrors[name] ? <p className="mt-1 text-[11px] text-rose-400">{fieldErrors[name][0]}</p> : null;
+
+  if (generated) {
+    return (
+      <div className="mx-auto max-w-4xl pb-12">
+        <AiArticlePreview article={generated} onReset={reset} />
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto max-w-4xl space-y-6 pb-12">
@@ -133,7 +244,7 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm" variant="outline" className="border-slate-700 text-slate-300">
+            <Button asChild size="sm" variant="outline" className="border-slate-700 bg-transparent text-slate-300 hover:bg-slate-800 hover:text-slate-100">
               <Link href={`/secure-console-x7/articles/${duplicateOf.id}/edit`}>Mở bài hiện có</Link>
             </Button>
             <Button
@@ -149,112 +260,36 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
         </div>
       )}
 
-      {generated && (
-        <div role="status" className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-200">
-          <div className="flex items-center gap-2 font-medium">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>
-              Đã tạo bản nháp <span className="font-mono">{generated.slug}</span> với {generated.vocabularyCount} từ trong
-              Word Bank.
-            </span>
-          </div>
-          {generated.droppedVocabulary.length > 0 && (
-            <p className="text-emerald-200/80">
-              Bỏ qua vì không tìm thấy trong bài: {generated.droppedVocabulary.join(", ")}.
+      <section className="space-y-5 rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+        <div>
+          <label htmlFor="ai-source-url" className="mb-1 block text-xs font-medium text-slate-300">
+            Link bài báo gốc *
+          </label>
+          <input
+            id="ai-source-url"
+            type="url"
+            value={sourceUrl}
+            onChange={(e) => changeUrl(e.target.value)}
+            required
+            placeholder="https://e.vnexpress.net/news/..."
+            className={inputClass}
+          />
+          {fieldError("sourceUrl")}
+          {fetchedUrl && fetchedUrl === sourceUrl.trim() ? (
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-emerald-300/90">
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              Đã đọc bài gốc{fetchedTitle ? `: ${fetchedTitle}` : ""} ({sourceLength.toLocaleString("vi-VN")} ký tự
+              {thumbnailUrl ? ", có ảnh" : ", không có ảnh"}).
+            </p>
+          ) : (
+            <p className="mt-1 text-[11px] text-slate-500">
+              Máy chủ tự đọc bài, lấy ảnh, tên nguồn và ngày đăng. Trang cần đăng nhập thì dán nội dung trong “Tuỳ chọn thêm”.
             </p>
           )}
-          <p className="text-emerald-200/80">
-            Bài đang ở trạng thái DRAFT. Hãy đọc lại từng câu, bản dịch và nguồn trước khi xuất bản.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm" className="bg-emerald-600 text-white hover:bg-emerald-500">
-              <Link href={`/secure-console-x7/articles/${generated.id}/sentences`}>Duyệt câu & từ vựng</Link>
-            </Button>
-            <Button asChild size="sm" variant="outline" className="border-slate-700 text-slate-300">
-              <Link href={`/secure-console-x7/articles/${generated.id}/edit`}>Sửa thông tin bài</Link>
-            </Button>
-          </div>
         </div>
-      )}
 
-      <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/50 p-6">
-        <h2 className="border-b border-slate-800 pb-2 text-sm font-semibold text-slate-200">1. Nguồn tin</h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label htmlFor="ai-source-name" className="mb-1 block text-xs font-medium text-slate-300">
-              Tên nguồn *
-            </label>
-            <input id="ai-source-name" value={sourceName} onChange={(e) => setSourceName(e.target.value)} required className={inputClass} />
-            {fieldError("sourceName")}
-          </div>
-          <div>
-            <label htmlFor="ai-source-url" className="mb-1 block text-xs font-medium text-slate-300">
-              URL bài gốc *
-            </label>
-            <input
-              id="ai-source-url"
-              type="url"
-              value={sourceUrl}
-              onChange={(e) => {
-                setSourceUrl(e.target.value);
-                setDuplicateOf(null);
-              }}
-              required
-              placeholder="https://e.vnexpress.net/news/..."
-              className={inputClass}
-            />
-            {fieldError("sourceUrl")}
-          </div>
-          <div>
-            <label htmlFor="ai-published" className="mb-1 block text-xs font-medium text-slate-300">
-              Ngày đăng gốc
-            </label>
-            <input id="ai-published" type="date" value={publishedDate} onChange={(e) => setPublishedDate(e.target.value)} className={inputClass} />
-          </div>
-        </div>
-      </section>
-
-      <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/50 p-6">
-        <h2 className="border-b border-slate-800 pb-2 text-sm font-semibold text-slate-200">2. Nội dung bài nguồn</h2>
-        <div>
-          <label htmlFor="ai-source-text" className="mb-1 block text-xs font-medium text-slate-300">
-            Dán toàn văn bài gốc (tiếng Anh hoặc tiếng Việt) *
-          </label>
-          <textarea
-            id="ai-source-text"
-            value={sourceText}
-            onChange={(e) => setSourceText(e.target.value)}
-            required
-            rows={14}
-            maxLength={MAX_SOURCE}
-            placeholder="Dán nội dung bài báo vào đây. AI chỉ dùng thông tin có trong bài này."
-            className={`${inputClass} text-xs leading-relaxed`}
-          />
-          <p className={`mt-1 text-[11px] ${sourceLength > 0 && sourceLength < MIN_SOURCE ? "text-amber-400" : "text-slate-500"}`}>
-            {sourceLength.toLocaleString("vi-VN")} / {MAX_SOURCE.toLocaleString("vi-VN")} ký tự (tối thiểu {MIN_SOURCE})
-          </p>
-          {fieldError("sourceText")}
-        </div>
-        <div>
-          <label htmlFor="ai-notes" className="mb-1 block text-xs font-medium text-slate-300">
-            Ghi chú cho AI (không bắt buộc)
-          </label>
-          <textarea
-            id="ai-notes"
-            value={editorNotes}
-            onChange={(e) => setEditorNotes(e.target.value)}
-            rows={2}
-            maxLength={1000}
-            placeholder="Ví dụ: nhấn mạnh góc nhìn tài chính cá nhân cho người trẻ Việt Nam."
-            className={`${inputClass} text-xs`}
-          />
-        </div>
-      </section>
-
-      <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/50 p-6">
-        <h2 className="border-b border-slate-800 pb-2 text-sm font-semibold text-slate-200">3. Trình độ & media</h2>
         <fieldset>
-          <legend className="mb-2 block text-xs font-medium text-slate-300">Trình độ mục tiêu (CEFR) *</legend>
+          <legend className="mb-2 block text-xs font-medium text-slate-300">Trình độ (CEFR) *</legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {LEVELS.map((level) => (
               <label
@@ -279,38 +314,143 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
             ))}
           </div>
         </fieldset>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label htmlFor="ai-thumbnail" className="mb-1 block text-xs font-medium text-slate-300">
-              URL ảnh thumbnail
-            </label>
-            <input id="ai-thumbnail" type="url" value={thumbnailUrl} onChange={(e) => setThumbnailUrl(e.target.value)} className={inputClass} />
-            {fieldError("thumbnailUrl")}
-          </div>
-          <div>
-            <label htmlFor="ai-video" className="mb-1 block text-xs font-medium text-slate-300">
-              URL video (YouTube)
-            </label>
-            <input id="ai-video" type="url" aria-describedby="ai-video-hint" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} className={inputClass} />
-            <VideoUrlHint id="ai-video-hint" videoUrl={videoUrl} />
-            {fieldError("videoUrl")}
-          </div>
+
+        <div className="flex flex-col items-end gap-2">
+          <Button
+            type="submit"
+            disabled={isPending || !aiConfigured}
+            className="gap-2 bg-emerald-600 font-medium text-white hover:bg-emerald-500"
+          >
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            <span>
+              {phase === "reading"
+                ? "Đang đọc bài gốc…"
+                : phase === "writing"
+                  ? `AI đang soạn bài… ${elapsed}s`
+                  : "Tạo bài bằng AI"}
+            </span>
+          </Button>
+          <p className="text-[11px] text-slate-500">
+            Thường mất 1–3 phút. AI tự chọn chuyên mục; bài được lưu nháp để bạn xem rồi quyết định xuất bản.
+          </p>
         </div>
       </section>
 
-      <div className="flex flex-col items-end gap-2">
-        <Button
-          type="submit"
-          disabled={isPending || !aiConfigured}
-          className="gap-2 bg-emerald-600 font-medium text-white hover:bg-emerald-500"
-        >
-          {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          <span>{isPending ? `AI đang soạn bài… ${elapsed}s` : "Tạo bản nháp bằng AI"}</span>
-        </Button>
-        <p className="text-[11px] text-slate-500">
-          Thường mất 1–3 phút, tối đa khoảng 5 phút. Bài được lưu ở trạng thái DRAFT để bạn duyệt trước khi xuất bản.
-        </p>
-      </div>
+      <details
+        open={showMore}
+        onToggle={(e) => setShowMore(e.currentTarget.open)}
+        className="group rounded-xl border border-slate-800 bg-slate-900/50"
+      >
+        <summary className="cursor-pointer select-none px-6 py-4 text-sm font-semibold text-slate-200">
+          Tuỳ chọn thêm (không bắt buộc)
+        </summary>
+        <div className="space-y-4 border-t border-slate-800 p-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label htmlFor="ai-source-name" className="mb-1 block text-xs font-medium text-slate-300">
+                Tên nguồn
+              </label>
+              <input
+                id="ai-source-name"
+                value={sourceName}
+                onChange={(e) => {
+                  setSourceName(e.target.value);
+                  touch("sourceName");
+                }}
+                placeholder="Tự lấy từ bài gốc"
+                className={inputClass}
+              />
+              {fieldError("sourceName")}
+            </div>
+            <div>
+              <label htmlFor="ai-published" className="mb-1 block text-xs font-medium text-slate-300">
+                Ngày đăng gốc
+              </label>
+              <input
+                id="ai-published"
+                type="date"
+                value={publishedDate}
+                onChange={(e) => {
+                  setPublishedDate(e.target.value);
+                  touch("publishedDate");
+                }}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="ai-thumbnail" className="mb-1 block text-xs font-medium text-slate-300">
+                URL ảnh đại diện
+              </label>
+              <input
+                id="ai-thumbnail"
+                type="url"
+                value={thumbnailUrl}
+                onChange={(e) => {
+                  setThumbnailUrl(e.target.value);
+                  touch("thumbnailUrl");
+                }}
+                placeholder="Tự lấy ảnh của bài gốc"
+                className={inputClass}
+              />
+              {fieldError("thumbnailUrl")}
+            </div>
+            <div>
+              <label htmlFor="ai-video" className="mb-1 block text-xs font-medium text-slate-300">
+                URL video (YouTube)
+              </label>
+              <input
+                id="ai-video"
+                type="url"
+                aria-describedby="ai-video-hint"
+                value={videoUrl}
+                onChange={(e) => setVideoUrl(e.target.value)}
+                className={inputClass}
+              />
+              <VideoUrlHint id="ai-video-hint" videoUrl={videoUrl} />
+              {fieldError("videoUrl")}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="ai-notes" className="mb-1 block text-xs font-medium text-slate-300">
+              Ghi chú cho AI
+            </label>
+            <textarea
+              id="ai-notes"
+              value={editorNotes}
+              onChange={(e) => setEditorNotes(e.target.value)}
+              rows={2}
+              maxLength={1000}
+              placeholder="Ví dụ: nhấn mạnh góc nhìn tài chính cá nhân cho người trẻ Việt Nam."
+              className={`${inputClass} text-xs`}
+            />
+          </div>
+          <div>
+            <label htmlFor="ai-source-text" className="mb-1 block text-xs font-medium text-slate-300">
+              Nội dung bài gốc
+            </label>
+            <textarea
+              id="ai-source-text"
+              value={sourceText}
+              onChange={(e) => {
+                setSourceText(e.target.value);
+                setFetchedUrl(null);
+                setFetchedTitle(null);
+              }}
+              rows={12}
+              maxLength={MAX_SOURCE}
+              placeholder="Để trống thì máy chủ tự đọc từ link. Chỉ dán khi trang gốc không cho đọc tự động."
+              className={`${inputClass} text-xs leading-relaxed`}
+            />
+            <p
+              className={`mt-1 text-[11px] ${sourceLength > 0 && sourceLength < MIN_SOURCE ? "text-amber-400" : "text-slate-500"}`}
+            >
+              {sourceLength.toLocaleString("vi-VN")} / {MAX_SOURCE.toLocaleString("vi-VN")} ký tự
+              {pastedByHand ? " · dán thủ công, sẽ không đọc lại từ link" : ""}
+            </p>
+            {fieldError("sourceText")}
+          </div>
+        </div>
+      </details>
     </form>
   );
 }
