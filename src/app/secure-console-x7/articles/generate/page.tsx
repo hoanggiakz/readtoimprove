@@ -15,8 +15,9 @@ export default async function GenerateArticlePage() {
       <div className="space-y-1">
         <h1 className="text-xl font-bold text-slate-100">Tạo Bài Viết Song Ngữ Bằng AI</h1>
         <p className="text-xs text-slate-400">
-          Dán một bài báo nguồn, chọn trình độ B1–C1. AI viết lại bằng tiếng Anh theo trình độ, dịch từng câu sang tiếng
-          Việt và soạn Word Bank (IPA, nghĩa, CEFR), sau đó lưu thành bản nháp.
+          Dán link một bài báo và chọn trình độ B1–C1. Máy chủ tự đọc bài và lấy ảnh; AI viết lại bằng tiếng Anh theo
+          trình độ, dịch từng đoạn sang tiếng Việt, soạn Word Bank và chọn chuyên mục. Bạn xem bản nháp rồi quyết định
+          xuất bản.
         </p>
       </div>
 
