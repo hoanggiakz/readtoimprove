@@ -1,4 +1,5 @@
-import { PrismaClient, Role, ArticleStatus, CefrLevel } from "@prisma/client";
+import { Role, ArticleStatus, CefrLevel } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/prisma";
 import {
   validateHighlightOffsets,
   findWordOffsets,
@@ -10,7 +11,7 @@ import { logAudit } from "../src/lib/security";
 import { createArticleAction, deleteArticleAction } from "../src/lib/actions/admin";
 import robots from "../src/app/robots";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 interface TestCaseResult {
   id: string;

@@ -19,7 +19,7 @@ vi.mock("@/lib/audit-log", () => ({
 
 // Mock next/cache
 vi.mock("next/cache", () => ({
-  revalidateTag: vi.fn(),
+  updateTag: vi.fn(),
 }));
 
 // Mock Prisma

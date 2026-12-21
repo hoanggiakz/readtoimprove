@@ -1,9 +1,10 @@
-import { PrismaClient, Role, ArticleStatus, CefrLevel } from "@prisma/client";
+import { Role, ArticleStatus, CefrLevel } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/prisma";
 import * as bcrypt from "bcryptjs";
 import { BCRYPT_COST } from "../src/lib/password";
 import { readSeedPassword } from "../src/lib/seed-credentials";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 interface VocabDef {
   word: string;

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { SignJWT } from "jose";
-import { middleware, config } from "@/middleware";
+import { proxy, config } from "@/proxy";
 import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
 import { ADMIN_BASE_PATH } from "@/lib/admin-route";
 
@@ -29,7 +29,7 @@ function expectHidden(response: Response) {
   expect(response.headers.get("location")).toBeNull();
 }
 
-describe("admin console middleware", () => {
+describe("admin console proxy", () => {
   beforeEach(() => {
     vi.stubEnv("AUTH_SECRET", SECRET);
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -44,31 +44,31 @@ describe("admin console middleware", () => {
   });
 
   it("answers an anonymous visitor with the 404 page instead of a login redirect", async () => {
-    expectHidden(await middleware(request(`${ADMIN_BASE_PATH}/users`)));
+    expectHidden(await proxy(request(`${ADMIN_BASE_PATH}/users`)));
   });
 
   it("answers a regular user with the 404 page", async () => {
-    expectHidden(await middleware(request(ADMIN_BASE_PATH, await sessionToken("USER"))));
+    expectHidden(await proxy(request(ADMIN_BASE_PATH, await sessionToken("USER"))));
   });
 
   it("answers a forged or garbage session cookie with the 404 page", async () => {
-    expectHidden(await middleware(request(ADMIN_BASE_PATH, "abc.def.ghi")));
+    expectHidden(await proxy(request(ADMIN_BASE_PATH, "abc.def.ghi")));
   });
 
   it("lets an ADMIN session through to the page", async () => {
-    const response = await middleware(request(`${ADMIN_BASE_PATH}/articles`, await sessionToken("ADMIN")));
+    const response = await proxy(request(`${ADMIN_BASE_PATH}/articles`, await sessionToken("ADMIN")));
     expect(response.headers.get("x-middleware-next")).toBe("1");
     expect(response.headers.get("x-middleware-rewrite")).toBeNull();
   });
 
   it("marks admin responses noindex and uncacheable", async () => {
-    const response = await middleware(request(ADMIN_BASE_PATH, await sessionToken("ADMIN")));
+    const response = await proxy(request(ADMIN_BASE_PATH, await sessionToken("ADMIN")));
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("adds nothing to the hidden 404 that a real 404 would not have", async () => {
-    const response = await middleware(request(ADMIN_BASE_PATH));
+    const response = await proxy(request(ADMIN_BASE_PATH));
     expect(response.headers.get("x-robots-tag")).toBeNull();
     expect(response.headers.get("cache-control")).toBeNull();
   });

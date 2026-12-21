@@ -4,7 +4,7 @@ import { resolveAuthSecret } from "@/lib/auth-secret";
 type SecretEnv = { AUTH_SECRET?: string; NODE_ENV?: string };
 
 /**
- * Edge-safe first gate for the admin console, used by the middleware.
+ * First gate for the admin console, used by the proxy (src/proxy.ts).
  *
  * True only for a session token with a valid signature, not expired, whose
  * `role` claim is ADMIN. It cannot see the database, so a token issued before

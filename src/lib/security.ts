@@ -77,7 +77,7 @@ export async function requireAuth(returnUrl?: string): Promise<SessionUser> {
  * 3. Logs unauthorized attempts to AuditLog table with PII masking.
  * 4. Answers every failure with notFound(), so the console looks exactly like a
  *    path that does not exist: no redirect to /login and no 403 page that would
- *    confirm it is there. The middleware already does this at the edge; this is
+ *    confirm it is there. The proxy (src/proxy.ts) already does this first; this is
  *    the authoritative check, since it also sees demotions, deactivations and
  *    password changes that a still-valid token cannot reflect.
  */

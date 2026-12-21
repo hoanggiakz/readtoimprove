@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidateTag } from 'next/cache';
+import { updateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import { updateGoalSchema, UpdateGoalInput } from '@/validations/user-history';
@@ -33,7 +33,7 @@ export async function updateReadingGoalAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Mục tiêu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Mục tiêu không hợp lệ.',
     };
   }
   const { weeklyGoal } = parsed.data;
@@ -51,7 +51,7 @@ export async function updateReadingGoalAction(
     });
 
     try {
-      revalidateTag(`user-stats-${userId}`);
+      updateTag(`user-stats-${userId}`);
     } catch {
       // Ignore in tests
     }

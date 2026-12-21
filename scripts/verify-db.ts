@@ -1,6 +1,7 @@
-import { PrismaClient, ArticleStatus, CefrLevel } from "@prisma/client";
+import { ArticleStatus, CefrLevel } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/prisma";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 interface TestCaseResult {
   id: string;

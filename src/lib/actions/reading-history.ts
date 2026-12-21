@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidateTag } from 'next/cache';
+import { updateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import { rateLimit } from '@/lib/rate-limit';
@@ -46,7 +46,7 @@ export async function recordReadingProgressAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Dữ liệu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Dữ liệu không hợp lệ.',
     };
   }
   const { articleId, readPercentage } = parsed.data;
@@ -108,8 +108,8 @@ export async function recordReadingProgressAction(
 
     // 6. Tag-based revalidation
     try {
-      revalidateTag(`user-history-${userId}`);
-      revalidateTag(`user-stats-${userId}`);
+      updateTag(`user-history-${userId}`);
+      updateTag(`user-stats-${userId}`);
     } catch {
       // Revalidation may fail outside Next.js request context (e.g. unit tests)
     }
@@ -153,7 +153,7 @@ export async function clearReadingHistoryAction(
     return {
       success: false,
       error: 'INVALID_INPUT',
-      message: parsed.error.errors[0]?.message || 'Dữ liệu không hợp lệ.',
+      message: parsed.error.issues[0]?.message || 'Dữ liệu không hợp lệ.',
     };
   }
   const { articleId, timeframe } = parsed.data;
@@ -228,8 +228,8 @@ export async function clearReadingHistoryAction(
     }
 
     try {
-      revalidateTag(`user-history-${userId}`);
-      revalidateTag(`user-stats-${userId}`);
+      updateTag(`user-history-${userId}`);
+      updateTag(`user-stats-${userId}`);
     } catch {
       // Ignore in tests
     }
@@ -316,8 +316,8 @@ export async function syncGuestHistoryAction(
     }
 
     try {
-      revalidateTag(`user-history-${userId}`);
-      revalidateTag(`user-stats-${userId}`);
+      updateTag(`user-history-${userId}`);
+      updateTag(`user-stats-${userId}`);
     } catch {
       // Ignore
     }

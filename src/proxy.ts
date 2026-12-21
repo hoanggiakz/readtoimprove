@@ -11,7 +11,7 @@ import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
  * behind it still run `requireAdmin()`, which re-checks the role, the account
  * status and the password-change time against the database.
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const isAdmin = await isAdminSessionToken(token);
 

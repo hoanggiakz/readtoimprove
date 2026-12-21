@@ -69,7 +69,7 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 | Variable Name | Environment | Value Description |
 |---|:---:|---|
 | `DATABASE_URL` | Production, Preview | Neon pooled connection string |
-| `DATABASE_URL_UNPOOLED` | Production, Preview | Neon direct connection string (Prisma `directUrl`, used by migrations) |
+| `DATABASE_URL_UNPOOLED` | Production, Preview | Neon direct connection string (`datasource.url` in `prisma.config.ts`, used by migrations) |
 | `AUTH_SECRET` | Production, Preview | 256-bit random hex string |
 | `AUTH_URL` | Production | Canonical production URL (e.g. `https://readtoimprove.com`) |
 | `NEXT_PUBLIC_APP_URL` | Production | Canonical production URL |
@@ -98,7 +98,7 @@ curl -i -H "Authorization: Bearer $CRON_SECRET" https://<your-domain>/api/cron/p
 
 ## 5. Applying Database Migrations to Neon
 
-Prisma Migrate connects through `directUrl` (`DATABASE_URL_UNPOOLED`), and the Prisma CLI also reads the local `.env`. Set **both** variables in the shell so neither falls back to a local database, and check the host before migrating. PowerShell, from the project root (`Read-Host` keeps the password out of shell history):
+Prisma Migrate connects through `DATABASE_URL_UNPOOLED` (falling back to `DATABASE_URL`, see `prisma.config.ts`), and `prisma.config.ts` also loads the local `.env`; variables set in the shell take precedence. Set **both** variables in the shell so neither falls back to a local database, and check the host before migrating. PowerShell, from the project root (`Read-Host` keeps the password out of shell history):
 
 ```powershell
 $env:DATABASE_URL_UNPOOLED = Read-Host "Neon direct (unpooled) connection string"

@@ -1,7 +1,6 @@
+// Connection strings live in prisma.config.ts (CLI) and src/lib/prisma.ts (app).
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DATABASE_URL_UNPOOLED")
+  provider = "postgresql"
 }
 
 generator client {

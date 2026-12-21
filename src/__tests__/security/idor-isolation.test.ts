@@ -48,7 +48,7 @@ vi.mock("@/lib/rate-limit", () => ({
 }));
 
 vi.mock("next/cache", () => ({
-  revalidateTag: vi.fn(),
+  updateTag: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
