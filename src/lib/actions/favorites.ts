@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidateTag } from 'next/cache';
+import { updateTag } from 'next/cache';
 import { ArticleStatus } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
@@ -92,7 +92,7 @@ export async function favoriteArticleAction(
 
     // 7. Tag revalidation
     try {
-      revalidateTag(`user-favorites-${userId}`);
+      updateTag(`user-favorites-${userId}`);
     } catch {
       // Ignore outside request context
     }
@@ -167,7 +167,7 @@ export async function unfavoriteArticleAction(
 
     // 6. Tag revalidation
     try {
-      revalidateTag(`user-favorites-${userId}`);
+      updateTag(`user-favorites-${userId}`);
     } catch {
       // Ignore outside request context
     }

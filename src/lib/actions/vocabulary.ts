@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidateTag } from 'next/cache';
+import { updateTag } from 'next/cache';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
@@ -87,7 +87,7 @@ export async function saveVocabularyAction(
 
     // 7. Tag-based cache invalidation
     try {
-      revalidateTag(`word-bank-${userId}`);
+      updateTag(`word-bank-${userId}`);
     } catch {
       // Revalidation may throw outside Next.js request context (e.g. unit tests)
     }
@@ -172,7 +172,7 @@ export async function unsaveVocabularyAction(
     }
 
     try {
-      revalidateTag(`word-bank-${userId}`);
+      updateTag(`word-bank-${userId}`);
     } catch {
       // Ignore revalidate outside Next.js request context
     }

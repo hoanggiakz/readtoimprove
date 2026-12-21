@@ -10,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
         // The admin console is deliberately not listed: robots.txt is public,
         // so naming it here would advertise its path. Non-admins get a 404
-        // from the middleware and admin pages send `noindex` themselves.
+        // from the proxy (src/proxy.ts) and admin pages send `noindex` themselves.
         disallow: ["/api/*", "/me/*", "/me", "/word-bank/*", "/word-bank"],
       },
     ],
