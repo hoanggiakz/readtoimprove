@@ -22,7 +22,8 @@
     "@mozilla/readability": "^0.6.0",
     "@neon/config": "^1.18.1",
     "@neon/env": "^2.1.30",
-    "@prisma/client": "^6.4.1",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.4",
     "@vercel/analytics": "^2.0.1",
@@ -52,20 +53,18 @@
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/ui": "^5.1.2",
     "autoprefixer": "^10.4.20",
+    "dotenv": "^18.0.10",
     "eslint": "^9.20.0",
     "eslint-config-next": "^16.5.3",
     "jsdom": "^29.1.1",
     "postcss": "^8.5.1",
-    "prisma": "^6.19.3",
+    "prisma": "^7.10.1",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.1.2"
-  },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
   },
   "overrides": {
     "effect": "^3.22.6"

@@ -1,10 +1,11 @@
-import { PrismaClient, Role } from "@prisma/client";
+import { Role } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/prisma";
 import * as bcrypt from "bcryptjs";
 import { signSessionToken, verifySessionToken } from "../src/lib/auth";
 import { loginSchema, registerSchema } from "../src/validations/auth";
 import { checkRateLimit, resetRateLimit } from "../src/lib/security";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 interface TestCaseResult {
   id: string;
