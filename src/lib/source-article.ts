@@ -16,6 +16,7 @@ import zlib from "node:zlib";
 import type { Readable } from "node:stream";
 import { parseHTML } from "linkedom";
 import { Readability } from "@mozilla/readability";
+import { stripTrackingParams } from "@/lib/url-utils";
 
 export const MIN_SOURCE_CHARS = 300;
 export const MAX_SOURCE_CHARS = 40_000;
@@ -374,5 +375,6 @@ export function extractSourceArticle(html: string, pageUrl: string): SourceArtic
 /** Downloads a news article and extracts it. */
 export async function fetchSourceArticle(rawUrl: string): Promise<SourceArticle> {
   const page = await downloadPage(rawUrl);
-  return extractSourceArticle(page.html, page.url);
+  // A redirect may add tracking parameters of its own.
+  return extractSourceArticle(page.html, stripTrackingParams(page.url));
 }

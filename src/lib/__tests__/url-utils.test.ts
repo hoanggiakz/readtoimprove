@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeReturnUrl } from "@/lib/url-utils";
+import { sanitizeReturnUrl, stripTrackingParams } from "@/lib/url-utils";
 
 describe("sanitizeReturnUrl Pure Utility Suite", () => {
   // TC-UTIL-01: Valid relative URL
@@ -34,5 +34,34 @@ describe("sanitizeReturnUrl Pure Utility Suite", () => {
     expect(sanitizeReturnUrl(undefined)).toBe("/");
     expect(sanitizeReturnUrl("")).toBe("/");
     expect(sanitizeReturnUrl("   ")).toBe("/");
+  });
+});
+
+describe("stripTrackingParams", () => {
+  it.each([
+    [
+      "https://vietnamnet.vn/en/vietnam-weighs-simpler-tax-rules-2548051.html?utm_source=chatgpt.com",
+      "https://vietnamnet.vn/en/vietnam-weighs-simpler-tax-rules-2548051.html",
+    ],
+    [
+      "https://e.vnexpress.net/news/a-123.html?utm_source=facebook&utm_medium=social&UTM_Campaign=x&fbclid=IwAR0",
+      "https://e.vnexpress.net/news/a-123.html",
+    ],
+    ["https://example.com/story?id=42&gclid=abc&utm_term=y", "https://example.com/story?id=42"],
+    ["https://example.com/story?page=2#:~:text=boost%20in%20sales", "https://example.com/story?page=2"],
+    ["https://example.com/story?utm_source=x#comments", "https://example.com/story#comments"],
+    ["  https://example.com/story?msclkid=1  ", "https://example.com/story"],
+  ])("cleans %s", (input, expected) => {
+    expect(stripTrackingParams(input)).toBe(expected);
+  });
+
+  it.each([
+    "https://e.vnexpress.net/news/a-123.html",
+    "https://example.com/story?id=42&ref=home",
+    "https://example.com/story#section-2",
+    "not a url",
+    "mailto:someone@example.com?utm_source=x",
+  ])("leaves %s unchanged", (input) => {
+    expect(stripTrackingParams(input)).toBe(input);
   });
 });

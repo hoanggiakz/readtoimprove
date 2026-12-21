@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { stripTrackingParams } from "@/lib/url-utils";
 
 export const cefrLevelEnum = z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]);
 export const articleStatusEnum = z.enum(["DRAFT", "PENDING_REVIEW", "PUBLISHED", "ARCHIVED"]);
@@ -16,7 +17,7 @@ export const articleInputSchema = z.object({
   excerptEn: z.string().max(500).optional().nullable(),
   excerptVi: z.string().max(500).optional().nullable(),
   sourceName: z.string().min(2, "Tên nguồn tin là bắt buộc").max(100),
-  sourceUrl: z.string().url("URL nguồn tin không hợp lệ").max(500),
+  sourceUrl: z.string().trim().url("URL nguồn tin không hợp lệ").max(500).transform(stripTrackingParams),
   originalPublishedAt: z.string().datetime({ offset: true }).optional().nullable(),
   thumbnailUrl: z.string().url("URL hình ảnh thu nhỏ không hợp lệ").max(500).optional().nullable().or(z.literal("")),
   videoUrl: z.string().url("URL video không hợp lệ").max(500).optional().nullable().or(z.literal("")),
