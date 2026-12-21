@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BookOpen, HeartHandshake, Mail } from "lucide-react";
+import { HeartHandshake, Mail } from "lucide-react";
+import { LogoMark, Wordmark } from "@/components/common/logo";
 
 const CONTACT_EMAIL = "hoanggiakz@gmail.com";
 const FACEBOOK_URL = "https://www.facebook.com/hoanggiakz";
@@ -47,10 +48,8 @@ export function Footer() {
           {/* Brand, mission and the copyright / accuracy policy */}
           <div className="space-y-4 sm:col-span-2">
             <div className="flex items-center gap-2.5 font-bold text-lg text-foreground">
-              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                <BookOpen className="h-4 w-4" />
-              </div>
-              <span>ReadToImprove</span>
+              <LogoMark className="h-8 w-8 shrink-0" />
+              <Wordmark />
             </div>
             <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
               <HeartHandshake className="h-3.5 w-3.5" />

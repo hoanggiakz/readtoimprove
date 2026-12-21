@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { LogoMark } from '@/components/common/logo';
 import { NextRequest } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -51,23 +52,7 @@ export async function GET(request: NextRequest) {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '52px',
-                  height: '52px',
-                  borderRadius: '16px',
-                  backgroundColor: '#2563eb',
-                  color: '#ffffff',
-                  fontSize: '28px',
-                  fontWeight: 800,
-                  boxShadow: '0 10px 25px -5px rgba(37, 99, 235, 0.5)',
-                }}
-              >
-                R
-              </div>
+              <LogoMark size={52} />
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span
                   style={{
