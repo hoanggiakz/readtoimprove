@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Header } from "@/components/common/header";
 import { Footer } from "@/components/common/footer";
+import { SiteAnalytics } from "@/components/analytics/site-analytics";
 
 export default function PublicLayout({
   children,
@@ -14,6 +15,7 @@ export default function PublicLayout({
         {children}
       </main>
       <Footer />
+      <SiteAnalytics />
     </div>
   );
 }
