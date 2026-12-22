@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Search, X, Loader2, BookOpen, ArrowRight } from 'lucide-react';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { SearchHighlight } from '@/components/search/search-highlight';
-import { SearchSuggestionItem } from '@/validations/search';
+import type { SearchSuggestionItem } from '@/validations/search';
 import { cn } from '@/lib/utils';
 
 interface SearchBarProps {

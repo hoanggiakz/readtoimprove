@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { revalidatePublicContent } from "@/lib/public-cache";
 import { ArticleStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAudit } from "@/lib/security";
@@ -93,6 +94,7 @@ export async function createArticleAction(rawInput: unknown): Promise<ActionResu
   });
 
   revalidatePath("/secure-console-x7/articles");
+  revalidatePublicContent();
   return { success: true, data: { id: article.id, slug: article.slug } };
 }
 
@@ -182,6 +184,7 @@ export async function updateArticleAction(
 
   revalidatePath("/secure-console-x7/articles");
   revalidatePath(`/secure-console-x7/articles/${id}/edit`);
+  revalidatePublicContent();
   return { success: true, data: { id: updated.id, slug: updated.slug } };
 }
 
@@ -242,6 +245,7 @@ export async function deleteArticleAction(
   });
 
   revalidatePath("/secure-console-x7/articles");
+  revalidatePublicContent();
   return { success: true, data: { id } };
 }
 
@@ -310,6 +314,7 @@ export async function setArticleStatusAction(
   });
 
   revalidatePath("/secure-console-x7/articles");
+  revalidatePublicContent();
   return { success: true, data: { id: updated.id, status: updated.status } };
 }
 
@@ -380,6 +385,7 @@ export async function createSentenceAction(rawInput: unknown): Promise<ActionRes
   });
 
   revalidatePath(`/secure-console-x7/articles/${articleId}/sentences`);
+  revalidatePublicContent();
   return { success: true, data: { id: sentence.id } };
 }
 
@@ -431,6 +437,7 @@ export async function updateSentenceAction(rawInput: unknown): Promise<ActionRes
   });
 
   revalidatePath(`/secure-console-x7/articles/${existing.articleId}/sentences`);
+  revalidatePublicContent();
   return { success: true, data: { id: updated.id } };
 }
 
@@ -459,6 +466,7 @@ export async function setParagraphStartAction(rawInput: unknown): Promise<Action
   });
 
   revalidatePath(`/secure-console-x7/articles/${existing.articleId}/sentences`);
+  revalidatePublicContent();
   return { success: true, data: { id } };
 }
 
@@ -520,6 +528,7 @@ export async function deleteSentenceAction(id: string): Promise<ActionResult<{ i
   });
 
   revalidatePath(`/secure-console-x7/articles/${articleId}/sentences`);
+  revalidatePublicContent();
   return { success: true, data: { id } };
 }
 
@@ -567,6 +576,7 @@ export async function reorderSentencesAction(rawInput: unknown): Promise<ActionR
   });
 
   revalidatePath(`/secure-console-x7/articles/${articleId}/sentences`);
+  revalidatePublicContent();
   return { success: true, data: { articleId } };
 }
 
@@ -609,6 +619,7 @@ export async function createVocabularyAction(rawInput: unknown): Promise<ActionR
   });
 
   revalidatePath("/secure-console-x7/vocabulary");
+  revalidatePublicContent();
   return { success: true, data: { id: vocab.id } };
 }
 
@@ -653,6 +664,7 @@ export async function updateVocabularyAction(id: string, rawInput: unknown): Pro
   });
 
   revalidatePath("/secure-console-x7/vocabulary");
+  revalidatePublicContent();
   return { success: true, data: { id: updated.id } };
 }
 
@@ -694,6 +706,7 @@ export async function deleteVocabularyAction(id: string): Promise<ActionResult<{
   });
 
   revalidatePath("/secure-console-x7/vocabulary");
+  revalidatePublicContent();
   return { success: true, data: { id } };
 }
 
@@ -748,6 +761,7 @@ export async function tagSentenceVocabularyAction(rawInput: unknown): Promise<Ac
   });
 
   revalidatePath(`/secure-console-x7/articles/${sentence.articleId}/sentences`);
+  revalidatePublicContent();
   return { success: true, data: { id: highlight.id } };
 }
 
@@ -781,6 +795,7 @@ export async function untagSentenceVocabularyAction(sentenceVocabularyId: string
   });
 
   revalidatePath(`/secure-console-x7/articles/${highlight.sentence.articleId}/sentences`);
+  revalidatePublicContent();
   return { success: true, data: { id: sentenceVocabularyId } };
 }
 
@@ -820,6 +835,7 @@ export async function createCategoryAction(rawInput: unknown): Promise<ActionRes
   });
 
   revalidatePath("/secure-console-x7/categories");
+  revalidatePublicContent();
   return { success: true, data: { id: category.id } };
 }
 
@@ -863,6 +879,7 @@ export async function updateCategoryAction(id: string, rawInput: unknown): Promi
   });
 
   revalidatePath("/secure-console-x7/categories");
+  revalidatePublicContent();
   return { success: true, data: { id: updated.id } };
 }
 
@@ -896,6 +913,7 @@ export async function deleteCategoryAction(id: string): Promise<ActionResult<{ i
   });
 
   revalidatePath("/secure-console-x7/categories");
+  revalidatePublicContent();
   return { success: true, data: { id } };
 }
 

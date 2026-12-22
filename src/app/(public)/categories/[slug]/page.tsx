@@ -18,7 +18,7 @@ interface CategoryPageProps {
   }>;
 }
 
-export const revalidate = 60;
+export const revalidate = 600; // see src/lib/public-cache.ts
 
 export async function generateMetadata({
   params,

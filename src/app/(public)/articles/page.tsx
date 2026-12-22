@@ -15,7 +15,7 @@ import { EmptyState } from '@/components/public/empty-state';
 import { BookOpen, Filter, X } from 'lucide-react';
 import { JsonLd } from '@/components/seo/json-ld';
 
-export const revalidate = 60;
+export const revalidate = 600; // see src/lib/public-cache.ts
 
 interface ArticlesPageProps {
   searchParams: Promise<{

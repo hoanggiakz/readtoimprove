@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Search, X, Loader2, ArrowRight, BookOpen, Sparkles } from 'lucide-react';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { SearchHighlight } from '@/components/search/search-highlight';
-import { SearchSuggestionItem } from '@/validations/search';
+import type { SearchSuggestionItem } from '@/validations/search';
 import { cn } from '@/lib/utils';
 
 export function SearchCommandDialog() {

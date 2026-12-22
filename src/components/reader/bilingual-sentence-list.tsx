@@ -22,9 +22,11 @@ interface BilingualSentenceListProps {
 const STORAGE_TRANSLATION_KEY = 'readtoimprove:translation-mode';
 const STORAGE_FONT_KEY = 'readtoimprove:reader-font-size';
 
+const NO_SAVED_IDS: string[] = [];
+
 export function BilingualSentenceList({
   sentences,
-  initialSavedVocabIds = [],
+  initialSavedVocabIds = NO_SAVED_IDS,
   isAuthenticated = false,
 }: BilingualSentenceListProps) {
   // Fixed first state, so the server and the browser render the same thing. Readers try the English
@@ -36,6 +38,15 @@ export function BilingualSentenceList({
   const [savedVocabIds, setSavedVocabIds] = useState<Set<string>>(
     () => new Set(initialSavedVocabIds)
   );
+
+  // The saved words can arrive after the first render (the article page is
+  // cached and loads them in the browser). Merge them in when the prop
+  // changes, keeping any word saved on this page in the meantime.
+  const [syncedSavedIds, setSyncedSavedIds] = useState(initialSavedVocabIds);
+  if (syncedSavedIds !== initialSavedVocabIds) {
+    setSyncedSavedIds(initialSavedVocabIds);
+    setSavedVocabIds((prev) => new Set([...prev, ...initialSavedVocabIds]));
+  }
 
   // Sync preference from localStorage after initial hydration
   useEffect(() => {

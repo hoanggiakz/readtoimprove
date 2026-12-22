@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { revalidatePublicContent } from "@/lib/public-cache";
 import { ArticleStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/security";
@@ -71,7 +72,7 @@ export async function publishDueArticles(options: {
   });
 
   // Newly published articles must appear on public listings without waiting
-  // for the 60s ISR window.
+  // for the ISR window (src/lib/public-cache.ts).
   revalidatePath("/secure-console-x7/articles");
   revalidatePath("/");
   revalidatePath("/articles");
@@ -80,6 +81,7 @@ export async function publishDueArticles(options: {
   for (const article of published) {
     revalidatePath(`/articles/${article.slug}`);
   }
+  revalidatePublicContent();
 
   return { publishedCount: articleIds.length, articleIds };
 }

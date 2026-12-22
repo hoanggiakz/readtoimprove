@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { Role } from "@prisma/client";
@@ -110,8 +111,10 @@ export async function clearSessionCookie(): Promise<void> {
 /**
  * Central session resolver for Server Components, Server Actions, and Route Handlers.
  * Verifies the signed cookie and queries PostgreSQL to ensure user account is active.
+ * Memoized per request with React `cache`, so a page and its layout that both
+ * ask for the session share one database lookup.
  */
-export async function auth(): Promise<Session | null> {
+export const auth = cache(async function auth(): Promise<Session | null> {
   try {
     const cookieStore = await cookies();
     const sessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -159,4 +162,4 @@ export async function auth(): Promise<Session | null> {
     if (error instanceof AuthSecretError) throw error;
     return null;
   }
-}
+});

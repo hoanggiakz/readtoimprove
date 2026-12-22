@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { prisma } from '@/lib/prisma';
 import { ArticleStatus, CefrLevel, Prisma } from '@prisma/client';
 
@@ -113,8 +114,9 @@ export async function getSpotlightArticle(): Promise<PublicArticleSummary | null
 /**
  * Retrieve a published article by slug.
  * Returns null if not found OR not currently published.
+ * Memoized per request: generateMetadata and the page both call it.
  */
-export async function getPublicArticleBySlug(slug: string) {
+export const getPublicArticleBySlug = cache(async function getPublicArticleBySlug(slug: string) {
   const article = await prisma.article.findUnique({
     where: { slug },
     include: {
@@ -155,7 +157,7 @@ export async function getPublicArticleBySlug(slug: string) {
   }
 
   return article;
-}
+});
 
 /**
  * Retrieve all categories with counts of currently published articles.

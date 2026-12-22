@@ -9,6 +9,37 @@ interface MemoryRecord {
 
 const memoryStore = new Map<string, MemoryRecord>();
 
+/** Most keys kept in memory; past it the oldest are dropped first. */
+export const MEMORY_STORE_MAX_KEYS = 10_000;
+/** Expired keys are swept at most this often. */
+const SWEEP_INTERVAL_MS = 60 * 1000;
+let lastSweep = 0;
+
+/**
+ * Keeps the fallback store bounded. Without it every distinct key (one per IP,
+ * email or user) stayed in memory for the life of the instance, so requests
+ * from many addresses could grow it without limit.
+ */
+function pruneMemoryStore(now: number): void {
+  if (now - lastSweep >= SWEEP_INTERVAL_MS) {
+    lastSweep = now;
+    for (const [key, record] of memoryStore) {
+      if (now > record.resetTime) memoryStore.delete(key);
+    }
+  }
+  // A Map iterates in insertion order, so the first keys are the oldest.
+  while (memoryStore.size >= MEMORY_STORE_MAX_KEYS) {
+    const oldest = memoryStore.keys().next().value;
+    if (oldest === undefined) break;
+    memoryStore.delete(oldest);
+  }
+}
+
+/** Number of keys held by the in-memory fallback (for tests). */
+export function memoryStoreSize(): number {
+  return memoryStore.size;
+}
+
 function memoryRateLimit(
   key: string,
   limit: number = 30,
@@ -16,6 +47,8 @@ function memoryRateLimit(
 ): { success: boolean; limit: number; remaining: number; reset: number } {
   const now = Date.now();
   const record = memoryStore.get(key);
+
+  if (!record) pruneMemoryStore(now);
 
   if (!record || now > record.resetTime) {
     memoryStore.set(key, { count: 1, resetTime: now + windowMs });

@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
+import { canOptimizeImage } from '@/lib/image-hosts';
 import { CefrLevel } from '@prisma/client';
 import { Heart, BookOpen, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { requireAuth } from '@/lib/security';
@@ -140,6 +141,8 @@ export default async function FavoritesPage({ searchParams }: FavoritesPageProps
                         src={article.thumbnailUrl}
                         alt={article.titleEn}
                         fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        unoptimized={!canOptimizeImage(article.thumbnailUrl)}
                         className="object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
