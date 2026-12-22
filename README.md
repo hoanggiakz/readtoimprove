@@ -17,7 +17,7 @@
 
 ## 🌟 Giới Thiệu
 
-**ReadToImprove** là nền tảng đọc tin tức song ngữ Anh – Việt, lấy cảm hứng từ *ReadToLead*. Dự án nhắm vào một khó khăn quen thuộc của người học tiếng Anh từ trung cấp trở lên: đọc một bài báo thật thì phải liên tục chuyển tab tra từ điển, và mạch đọc bị ngắt.
+**ReadToImprove** là nền tảng đọc tin tức song ngữ Anh – Việt. Dự án nhắm vào một khó khăn quen thuộc của người học tiếng Anh từ trung cấp trở lên: đọc một bài báo thật thì phải liên tục chuyển tab tra từ điển, và mạch đọc bị ngắt.
 
 Mỗi bài viết được chia thành từng đoạn. Dưới mỗi đoạn tiếng Anh là bản dịch tiếng Việt đã biên tập, mở bằng nút "Hiển thị tiếng Việt" và đối chiếu được từng câu, còn các từ vựng học thuật được đánh dấu theo khung CEFR. Người đọc bấm vào từ để xem phát âm và nghĩa, lưu từ vào sổ từ vựng kèm câu ví dụ trong bài, và theo dõi tiến độ đọc của mình. Nội dung xoay quanh các chủ đề Công nghệ, Kinh tế, Môi trường, Sức khỏe và Văn hóa – Xã hội.
 
