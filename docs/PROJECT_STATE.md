@@ -70,10 +70,10 @@
 - **ADR-023**: Production Vercel & Neon Serverless Dual-URL Deployment Architecture:
   - Context: Production serverless deployment requires resilient connection pooling to handle high-concurrency request spikes without exhausting database connections, while maintaining direct unpooled access for executing schema migrations.
   - Decision:
-    1. Hosting on Vercel Edge/Serverless platform in Singapore (`sin1`).
+    1. Hosting on Vercel Serverless Functions in Sydney (`syd1`), set in `vercel.json` (was Singapore `sin1` until 2026-12-22).
     2. Neon Serverless PostgreSQL with dual-connection URLs: `DATABASE_URL` (pooled via PgBouncer for Next.js runtime queries) and `DATABASE_URL_UNPOOLED` (unpooled direct connection for `prisma migrate deploy`; named `DIRECT_URL` until 2026-12-19, renamed to match `neon env pull` and the Neon Vercel integration).
     3. Production Node engine requirement locked to `>=20.0.0` in `package.json`.
-    4. Singapore regional co-location for Vercel functions (`sin1`) and database (`ap-southeast-1`) minimizing round-trip query latency to < 35ms for Vietnam users.
+    4. Functions and database in the same region: the Neon project lives in `aws-ap-southeast-2` (Sydney), so functions run in `syd1`. Running them in `sin1` added a Singapore–Sydney round trip (about 90 ms) to every query. Moving both to Singapore later means a new Neon project in `aws-ap-southeast-1` and setting `vercel.json` back to `sin1`.
     5. Instant rollback readiness via `vercel rollback` (< 30s) and Neon copy-on-write database branch snapshots.
   - Consequence: High serverless concurrency scaling, zero connection starvation, instant rollback capability, and zero production bundle growth.
 
