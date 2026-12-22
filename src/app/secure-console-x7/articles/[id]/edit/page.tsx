@@ -2,6 +2,11 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/security";
 import { ArticleForm } from "@/components/admin/article-form";
+import { StudyDataPanel } from "@/components/admin/study-data-panel";
+
+// The glossary and dictionary actions post to this route and call Gemini, which
+// can take a minute or two. Must stay above TOTAL_TIMEOUT_MS in lib/glossary/generate.ts.
+export const maxDuration = 300;
 
 export default async function EditArticlePage({
   params,
@@ -41,6 +46,8 @@ export default async function EditArticlePage({
       </div>
 
       <ArticleForm initialData={article} categories={categories} />
+
+      <StudyDataPanel articleId={article.id} />
     </div>
   );
 }

@@ -76,9 +76,17 @@
     4. Functions and database in the same region: the Neon project lives in `aws-ap-southeast-2` (Sydney), so functions run in `syd1`. Running them in `sin1` added a Singapore–Sydney round trip (about 90 ms) to every query. Moving both to Singapore later means a new Neon project in `aws-ap-southeast-1` and setting `vercel.json` back to `sin1`.
     5. Instant rollback readiness via `vercel rollback` (< 30s) and Neon copy-on-write database branch snapshots.
   - Consequence: High serverless concurrency scaling, zero connection starvation, instant rollback capability, and zero production bundle growth.
+- **ADR-024**: Word study (tap-to-translate, word pages, read-aloud), added 2026-12-22:
+  - Decision:
+    1. Every word of an article gets an in-context Vietnamese meaning from Gemini, stored per article in `ArticleGlossary` (JSON keyed by lower-case word) and never in `Article`, so article queries stay small. The reader loads it after the page is idle from `GET /api/articles/[id]/glossary?v=<updatedAt>`; a matching `v` is cached as immutable.
+    2. `ArticleLemma` lists, per article, the lemmas with a word page and their written forms; `Lexeme` holds one dictionary entry per lemma (synonyms, antonyms, word family, collocations, examples), shared by all articles.
+    3. Public requests never call Gemini. Glossaries and dictionary entries are written only by admin actions (`src/lib/actions/study-data.ts`): automatically after an AI article is generated, and from the "Dữ liệu học từ" panel on the edit and sentence pages. Dictionary entries are written 36 at a time, driven by the admin's browser, so no call runs into the function time limit. `/words/[lemma]` is a 404 for a word without data.
+    4. Rebuilding a glossary keeps earlier meanings and pays only for new words; a sentence hash marks a glossary whose article text changed.
+    5. Read-aloud uses the browser's own English voices (`speechSynthesis`), sentence by sentence; nothing is sent to a server.
+  - Consequence: Gemini quota is spent once per article and once per new lemma. On the free tier the fast model is often overloaded and the quota runs out after about ten requests, so backfilling old articles is done a few at a time.
 
 ## Database Schema Version
-- Last migration: `20260922000000_add_user_history_and_goals`
+- Last migration: `20261223000000_add_word_study` (additive; apply to production with `prisma migrate deploy` BEFORE merging the code that uses it, because article pages read `ArticleGlossary`)
 - Seed version: v1 (Original educational content seeder in `prisma/seed.ts`)
 
 ## API Contract Version

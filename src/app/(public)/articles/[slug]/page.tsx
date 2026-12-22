@@ -29,6 +29,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { JsonLd } from '@/components/seo/json-ld';
 import { ArticleViewTracker } from '@/components/reader/article-view-tracker';
+import { GlossaryProvider } from '@/components/reader/glossary-context';
 
 interface ArticleDetailPageProps {
   params: Promise<{
@@ -391,7 +392,12 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
 
         {/* 5. INTERACTIVE BILINGUAL READING EXPERIENCE */}
         <section id="article-reader-content" className="space-y-6 pt-2">
-          <ArticleSentenceList sentences={sentencesDTO} />
+          <GlossaryProvider
+            articleId={article.id}
+            version={article.glossary ? String(article.glossary.updatedAt.getTime()) : null}
+          >
+            <ArticleSentenceList sentences={sentencesDTO} />
+          </GlossaryProvider>
         </section>
 
         {/* 6. EDUCATIONAL FAIR USE NOTICE & FOOTER ATTRIBUTION */}

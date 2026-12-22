@@ -85,6 +85,8 @@ model Article {
   readingHistories ReadingHistory[]
   favorites        Favorite[]
   articleViews     ArticleView[]
+  glossary         ArticleGlossary?
+  lemmas           ArticleLemma[]
 
   searchVector Unsupported("tsvector")?
 
@@ -278,4 +280,59 @@ model SystemSetting {
   value       String
   description String?
   updatedAt   DateTime @updatedAt
+}
+
+// Meaning of every word of an article in its context, made by Gemini when the
+// article is created or edited. Read by the reader when a word is tapped.
+model ArticleGlossary {
+  id         String @id @default(cuid())
+  articleId  String @unique
+  // { [lower-case word]: { lemma, pos, kind, ipa, meaningVi } }
+  entries    Json
+  // Hash of the English sentences it was made from, to tell when it is out of date.
+  sourceHash String
+  model      String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Which dictionary words (lemmas) an article uses, and in which forms.
+// Finds the "seen in articles" sentences of a word page.
+model ArticleLemma {
+  articleId String
+  lemma     String
+  forms     String[]
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, lemma])
+  @@index([lemma])
+}
+
+// Learner's dictionary entry for one lemma, made once by Gemini and shared by
+// every article. Shown on /words/[lemma].
+model Lexeme {
+  id           String     @id @default(cuid())
+  lemma        String     @unique
+  pos          String?
+  ipa          String?
+  cefrLevel    CefrLevel?
+  meaningVi    String
+  definitionEn String?
+  synonyms     String[]
+  antonyms     String[]
+  // [{ word, pos, meaningVi }]
+  wordFamily   Json
+  // [{ en, vi }]
+  collocations Json
+  // [{ en, vi }]
+  examples     Json
+  usageNoteVi  String?
+  model        String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

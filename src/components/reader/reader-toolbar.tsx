@@ -14,6 +14,8 @@ interface ReaderToolbarProps {
   onFontSizeChange: (size: ReaderFontSize) => void;
   sentenceCount?: number;
   className?: string;
+  /** Extra controls (the listen bar); wraps onto its own row when it needs one. */
+  children?: React.ReactNode;
 }
 
 export function ReaderToolbar({
@@ -23,6 +25,7 @@ export function ReaderToolbar({
   onFontSizeChange,
   sentenceCount,
   className,
+  children,
 }: ReaderToolbarProps) {
   return (
     <div
@@ -172,6 +175,7 @@ export function ReaderToolbar({
           </button>
         </div>
       </div>
+      {children}
     </div>
   );
 }
