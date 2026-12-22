@@ -44,3 +44,6 @@ next-env.d.ts
 *.swo
 .neon
 .vercel
+
+# local database backups (scripts/db-backup.sh)
+/backups/
