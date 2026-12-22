@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import bundleAnalyzer from "@next/bundle-analyzer";
+import { OPTIMIZED_IMAGE_DOMAINS, OPTIMIZED_IMAGE_HOSTS } from "./src/lib/image-hosts";
 
 const withBundleAnalyzer = bundleAnalyzer({
   enabled: process.env.ANALYZE === "true",
@@ -10,7 +11,8 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      // Next.js needs eval only for development tooling (React Refresh, source maps).
+      `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
@@ -49,11 +51,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
     formats: ["image/avif", "image/webp"],
+    // Only these hosts go through the optimizer; see src/lib/image-hosts.ts.
     remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "**",
-      },
+      ...OPTIMIZED_IMAGE_HOSTS.map((hostname) => ({ protocol: "https" as const, hostname })),
+      ...OPTIMIZED_IMAGE_DOMAINS.map((domain) => ({ protocol: "https" as const, hostname: `**.${domain}` })),
     ],
   },
   async headers() {

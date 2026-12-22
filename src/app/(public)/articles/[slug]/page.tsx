@@ -7,14 +7,15 @@ import { VideoBadge } from '@/components/public/video-badge';
 import { parseYouTubeUrl } from '@/lib/youtube';
 import { notFound } from 'next/navigation';
 import { getPublicArticleBySlug } from '@/lib/articles';
-import { auth } from '@/lib/auth';
-import { ADMIN_BASE_PATH } from '@/lib/admin-route';
-import { prisma } from '@/lib/prisma';
 import { CefrBadge } from '@/components/ui/cefr-badge';
-import { ReadingProgressBar } from '@/components/reader/reading-progress-bar';
-import { ResumeReadingBanner } from '@/components/reader/resume-reading-banner';
-import { FavoriteButton } from '@/components/public/favorite-button';
-import { BilingualSentenceList } from '@/components/reader/bilingual-sentence-list';
+import {
+  ArticleEditButton,
+  ArticleFavoriteButton,
+  ArticlePersonalProvider,
+  ArticleProgressBar,
+  ArticleResumeBanner,
+  ArticleSentenceList,
+} from '@/components/reader/article-personal';
 import { SentenceDTO } from '@/components/reader/bilingual-paragraph';
 import {
   Clock,
@@ -23,7 +24,6 @@ import {
   ChevronLeft,
   ShieldCheck,
   ArrowLeft,
-  Pencil,
   BookOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -36,7 +36,17 @@ interface ArticleDetailPageProps {
   }>;
 }
 
-export const revalidate = 60;
+// The page is the same for every visitor and cached; the reader's own state
+// (saved words, progress, favorite) loads in the browser. Admin edits and
+// scheduled publishing refresh it at once (src/lib/public-cache.ts).
+export const revalidate = 600; // see src/lib/public-cache.ts
+
+// No article is rendered at build time; each one is rendered on its first
+// visit and then served from the cache (ISR). Without this, Next.js renders
+// the page on every request.
+export function generateStaticParams(): Array<{ slug: string }> {
+  return [];
+}
 
 export async function generateMetadata({
   params,
@@ -108,56 +118,6 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
 
   if (!article) {
     notFound();
-  }
-
-  // Check authenticated user session to retrieve personal saved vocabulary, progress & favorites
-  const session = await auth();
-  let initialSavedVocabIds: string[] = [];
-  let initialProgress = 0;
-  let isFavorited = false;
-
-  if (session?.user?.id) {
-    const articleVocabIds = Array.from(
-      new Set(
-        article.sentences.flatMap((s) =>
-          s.vocabularies.map((v) => v.vocabulary?.id).filter(Boolean)
-        )
-      )
-    ) as string[];
-
-    const [savedRecords, historyRecord, favoriteRecord] = await Promise.all([
-      articleVocabIds.length > 0
-        ? prisma.userSavedVocabulary.findMany({
-            where: {
-              userId: session.user.id,
-              vocabularyId: { in: articleVocabIds },
-            },
-            select: { vocabularyId: true },
-          })
-        : [],
-      prisma.readingHistory.findUnique({
-        where: {
-          userId_articleId: {
-            userId: session.user.id,
-            articleId: article.id,
-          },
-        },
-        select: { readPercentage: true },
-      }),
-      prisma.favorite.findUnique({
-        where: {
-          userId_articleId: {
-            userId: session.user.id,
-            articleId: article.id,
-          },
-        },
-        select: { id: true },
-      }),
-    ]);
-
-    initialSavedVocabIds = savedRecords.map((r) => r.vocabularyId);
-    if (historyRecord) initialProgress = historyRecord.readPercentage;
-    if (favoriteRecord) isFavorited = true;
   }
 
   const formattedDate = article.publishedAt
@@ -276,12 +236,10 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
   };
 
   return (
-    <div>
+    <ArticlePersonalProvider articleId={article.id}>
       {/* Scroll Reading Progress Bar with Debounced Persistence */}
-      <ReadingProgressBar
+      <ArticleProgressBar
         articleId={article.id}
-        initialProgress={initialProgress}
-        isLoggedIn={Boolean(session?.user?.id)}
         slug={article.slug}
         titleEn={article.titleEn}
         titleVi={article.titleVi}
@@ -293,7 +251,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
 
       <article className="container mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8">
         {/* Resume Reading Banner */}
-        <ResumeReadingBanner initialProgress={initialProgress} />
+        <ArticleResumeBanner />
 
         {/* 1. TOP BREADCRUMB & BACK LINK */}
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -384,22 +342,10 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
                 </div>
               )}
 
-              <FavoriteButton
-                articleId={article.id}
-                initialFavorited={isFavorited}
-                isLoggedIn={Boolean(session?.user?.id)}
-                showText={true}
-              />
-              {/* Rendered on the server for ADMIN sessions only, so the admin path
-                  never reaches other readers. */}
-              {session?.user?.role === 'ADMIN' && (
-                <Button asChild variant="outline" size="sm" className="gap-1.5">
-                  <Link href={`${ADMIN_BASE_PATH}/articles/${article.id}/edit`}>
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span>Sửa bài này</span>
-                  </Link>
-                </Button>
-              )}
+              <ArticleFavoriteButton articleId={article.id} />
+              {/* The edit link comes from /api/me/article-state for ADMIN
+                  sessions only, so the admin path never reaches other readers. */}
+              <ArticleEditButton />
             </div>
           </div>
         </header>
@@ -445,11 +391,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
 
         {/* 5. INTERACTIVE BILINGUAL READING EXPERIENCE */}
         <section id="article-reader-content" className="space-y-6 pt-2">
-          <BilingualSentenceList
-            sentences={sentencesDTO}
-            initialSavedVocabIds={initialSavedVocabIds}
-            isAuthenticated={!!session?.user?.id}
-          />
+          <ArticleSentenceList sentences={sentencesDTO} />
         </section>
 
         {/* 6. EDUCATIONAL FAIR USE NOTICE & FOOTER ATTRIBUTION */}
@@ -483,6 +425,6 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
           </div>
         </footer>
       </article>
-    </div>
+    </ArticlePersonalProvider>
   );
 }

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { canOptimizeImage } from '@/lib/image-hosts';
 import { useRouter } from 'next/navigation';
 import { Clock, Trash2, CheckCircle2, BookOpen, Loader2 } from 'lucide-react';
 import { CefrBadge } from '@/components/ui/cefr-badge';
@@ -61,6 +62,8 @@ export function HistoryItemCard({ item }: HistoryItemCardProps) {
               src={article.thumbnailUrl}
               alt={article.titleEn}
               fill
+              sizes="128px"
+              unoptimized={!canOptimizeImage(article.thumbnailUrl)}
               className="object-cover transition-transform duration-300 group-hover:scale-105"
             />
           </div>

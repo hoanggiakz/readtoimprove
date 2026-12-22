@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { ArrowRight, Newspaper } from 'lucide-react';
 import { JsonLd } from '@/components/seo/json-ld';
 
-export const revalidate = 60; // Revalidate every minute
+export const revalidate = 600; // see src/lib/public-cache.ts
 
 export const metadata: Metadata = {
   title: { absolute: 'ReadToImprove — Đọc Báo Song Ngữ Anh-Việt Nâng Cao Trình Độ' },

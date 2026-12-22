@@ -13,7 +13,9 @@ import {
   ShieldCheck,
   Settings,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { logoutAction } from '@/lib/actions/auth';
+import { useClientSession } from '@/components/session/session-provider';
 
 interface UserDropdownMenuProps {
   user: {
@@ -31,6 +33,17 @@ interface UserDropdownMenuProps {
 
 export function UserDropdownMenu({ user, adminHref }: UserDropdownMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const router = useRouter();
+  const { refresh } = useClientSession();
+
+  // The header gets the session in the browser, so it must ask again after
+  // signing out; router.refresh() re-renders pages that are per-user.
+  const handleLogout = async () => {
+    await logoutAction();
+    setIsOpen(false);
+    await refresh();
+    router.refresh();
+  };
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Close on outside click
@@ -187,7 +200,7 @@ export function UserDropdownMenu({ user, adminHref }: UserDropdownMenuProps) {
 
           {/* Logout Action */}
           <div className="border-t border-border/60 pt-1">
-            <form action={logoutAction}>
+            <form action={handleLogout}>
               <button
                 type="submit"
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors"

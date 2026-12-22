@@ -1,16 +1,15 @@
 import Link from "next/link";
-import { Bookmark } from "lucide-react";
 import { LogoMark, Wordmark } from "@/components/common/logo";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { SearchCommandDialog } from "@/components/search/search-command-dialog";
-import { Button } from "@/components/ui/button";
-import { auth } from "@/lib/auth";
-import { UserDropdownMenu } from "@/components/common/user-dropdown-menu";
-import { ADMIN_BASE_PATH } from "@/lib/admin-route";
+import { HeaderAccount, HeaderWordBankLink } from "@/components/common/header-account";
 
-export async function Header() {
-  const session = await auth();
-
+/**
+ * Site header. It does not read the session cookie: that would make every
+ * public page render per request. The signed-in parts load in the browser
+ * (HeaderAccount, HeaderWordBankLink) from /api/me/session.
+ */
+export function Header() {
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -48,15 +47,7 @@ export async function Header() {
             >
               Chuyên mục
             </Link>
-            {session && (
-              <Link
-                href="/word-bank"
-                className="transition-colors hover:text-foreground inline-flex items-center gap-1 font-medium text-primary"
-              >
-                <Bookmark className="w-3.5 h-3.5" />
-                <span>Sổ từ vựng</span>
-              </Link>
-            )}
+            <HeaderWordBankLink />
           </nav>
         </div>
 
@@ -67,23 +58,7 @@ export async function Header() {
           <ThemeToggle />
 
           {/* User Session State */}
-          {session ? (
-            <div className="flex items-center gap-2 border-l pl-3">
-              <UserDropdownMenu
-                user={session.user}
-                adminHref={session.user.role === "ADMIN" ? ADMIN_BASE_PATH : undefined}
-              />
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/login">Đăng nhập</Link>
-              </Button>
-              <Button asChild size="sm" className="hidden sm:inline-flex">
-                <Link href="/register">Đăng ký</Link>
-              </Button>
-            </div>
-          )}
+          <HeaderAccount />
         </div>
       </div>
     </header>
