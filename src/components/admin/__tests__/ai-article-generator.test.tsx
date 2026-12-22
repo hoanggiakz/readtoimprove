@@ -11,6 +11,12 @@ vi.mock("@/lib/actions/ai-article", () => ({
   generateAiArticleAction: mockGenerate,
   fetchSourceArticleAction: mockFetch,
 }));
+// The study-data panel under the preview calls these; they are tested on their own.
+vi.mock("@/lib/actions/study-data", () => ({
+  getStudyDataStatusAction: vi.fn().mockResolvedValue({ success: false, error: "test" }),
+  generateGlossaryAction: vi.fn().mockResolvedValue({ success: false, error: "test" }),
+  generateLexemesAction: vi.fn().mockResolvedValue({ success: false, error: "test" }),
+}));
 vi.mock("@/lib/actions/admin", () => ({
   setArticleStatusAction: mockSetStatus,
   deleteArticleAction: mockDelete,

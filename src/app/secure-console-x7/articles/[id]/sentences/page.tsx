@@ -2,6 +2,10 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/security";
 import { SentenceEditor } from "@/components/admin/sentence-editor";
+import { StudyDataPanel } from "@/components/admin/study-data-panel";
+
+// The glossary actions of the panel below post to this route and call Gemini.
+export const maxDuration = 300;
 
 export default async function ArticleSentencesPage({
   params,
@@ -52,10 +56,14 @@ export default async function ArticleSentencesPage({
   }
 
   return (
-    <SentenceEditor
-      article={article}
-      initialSentences={sentences}
-      vocabularies={vocabularies}
-    />
+    <div className="space-y-6">
+      <SentenceEditor
+        article={article}
+        initialSentences={sentences}
+        vocabularies={vocabularies}
+      />
+      {/* After editing sentences, "Cập nhật bảng tra" adds meanings for the new words only. */}
+      <StudyDataPanel articleId={article.id} />
+    </div>
   );
 }

@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, ExternalLink, ImageOff, Loader2, Plus, Send,
 import type { AiArticleResult } from "@/lib/actions/ai-article";
 import { deleteArticleAction, setArticleStatusAction } from "@/lib/actions/admin";
 import { Button } from "@/components/ui/button";
+import { StudyDataPanel } from "@/components/admin/study-data-panel";
 
 type Generated = NonNullable<AiArticleResult["data"]>;
 type State = "draft" | "published" | "deleted";
@@ -143,6 +144,9 @@ export function AiArticlePreview({ article, onReset }: { article: Generated; onR
           </div>
         </div>
       </article>
+
+      {/* Made right away, so the article is ready for tap-to-translate when it is published. */}
+      <StudyDataPanel articleId={article.id} autoStart />
 
       <div className="flex flex-wrap items-center gap-2">
         {state === "draft" ? (

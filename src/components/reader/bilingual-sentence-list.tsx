@@ -9,6 +9,8 @@ import {
 import { BilingualParagraph, SentenceDTO } from '@/components/reader/bilingual-paragraph';
 import { saveVocabularyAction, unsaveVocabularyAction } from '@/lib/actions/vocabulary';
 import { WordBank } from '@/components/reader/word-bank';
+import { ReadAloudControls } from '@/components/reader/read-aloud-controls';
+import { useReadAloud } from '@/components/reader/use-read-aloud';
 import { collectWordBank } from '@/lib/word-bank';
 import { groupIntoParagraphs } from '@/lib/paragraphs';
 import { BookOpen } from 'lucide-react';
@@ -23,6 +25,7 @@ const STORAGE_TRANSLATION_KEY = 'readtoimprove:translation-mode';
 const STORAGE_FONT_KEY = 'readtoimprove:reader-font-size';
 
 const NO_SAVED_IDS: string[] = [];
+const NO_SENTENCES: SentenceDTO[] = [];
 
 export function BilingualSentenceList({
   sentences,
@@ -112,6 +115,20 @@ export function BilingualSentenceList({
     setSaved(vocabularyId, wasSaved);
   };
 
+  const readAloud = useReadAloud(sentences ?? NO_SENTENCES);
+  const activeSentenceId = readAloud.activeSentenceId;
+
+  // Keep the sentence being read in view, below the sticky header and toolbar.
+  useEffect(() => {
+    if (!activeSentenceId) return;
+    const element = document.querySelector<HTMLElement>(`[data-sentence-id="${activeSentenceId}"]`);
+    if (!element) return;
+    const { top, bottom } = element.getBoundingClientRect();
+    if (top < 180 || bottom > window.innerHeight - 40) {
+      element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [activeSentenceId]);
+
   const wordBank = useMemo(() => collectWordBank(sentences ?? []), [sentences]);
   const paragraphs = useMemo(() => groupIntoParagraphs(sentences ?? []), [sentences]);
 
@@ -140,7 +157,9 @@ export function BilingualSentenceList({
           fontSize={fontSize}
           onFontSizeChange={handleFontSizeChange}
           sentenceCount={sentences.length}
-        />
+        >
+          <ReadAloudControls readAloud={readAloud} sentenceCount={sentences.length} />
+        </ReaderToolbar>
 
         {/* Bilingual paragraphs, in reading order */}
         <section
@@ -156,6 +175,12 @@ export function BilingualSentenceList({
               isSaved={(vocabId) => savedVocabIds.has(vocabId)}
               onToggleSave={handleToggleSave}
               isAuthenticated={isAuthenticated}
+              activeSentenceId={readAloud.activeSentenceId}
+              onListen={
+                readAloud.supported
+                  ? () => readAloud.playFrom(sentences.findIndex((s) => s.id === paragraph[0].id))
+                  : undefined
+              }
             />
           ))}
         </section>

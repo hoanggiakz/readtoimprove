@@ -135,6 +135,10 @@ export const getPublicArticleBySlug = cache(async function getPublicArticleBySlu
           },
         },
       },
+      // Only its version: the entries load in the browser from /api/articles/[id]/glossary.
+      glossary: {
+        select: { updatedAt: true },
+      },
       _count: {
         select: {
           sentences: true,

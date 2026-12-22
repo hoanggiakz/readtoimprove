@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { prisma } from '@/lib/prisma';
+import { getWordSitemapEntries } from '@/lib/lexicon/queries';
+import { wordHref } from '@/lib/glossary/tokens';
 
 export const revalidate = 3600; // Revalidate sitemap hourly
 
@@ -77,7 +79,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     }));
 
-    return [...staticRoutes, ...articleRoutes, ...categoryRoutes];
+    // 4. Word pages that have a full dictionary entry.
+    const wordRoutes: MetadataRoute.Sitemap = (await getWordSitemapEntries()).map((word) => ({
+      url: `${baseUrl}${wordHref(word.lemma)}`,
+      lastModified: word.updatedAt,
+      changeFrequency: 'monthly',
+      priority: 0.5,
+    }));
+
+    return [...staticRoutes, ...articleRoutes, ...categoryRoutes, ...wordRoutes];
   } catch (error) {
     console.error('[Sitemap Generation Error]', error);
     return staticRoutes;

@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import Link from 'next/link';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { VocabularyDetailDTO } from '@/lib/sentence-slicer';
 import { pronounceWord } from '@/lib/pronounce';
-import { Volume2, X, Bookmark, BookmarkCheck, Loader2, LogIn } from 'lucide-react';
+import { useAnchoredPopover } from '@/components/reader/use-anchored-popover';
+import { Volume2, X, Bookmark, BookmarkCheck, Loader2, LogIn, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -16,6 +17,8 @@ interface VocabularyPopoverProps {
   isSaved?: boolean;
   onToggleSave?: () => Promise<void>;
   isAuthenticated?: boolean;
+  /** The word's dictionary page, when it has one. */
+  detailHref?: string;
 }
 
 export function VocabularyPopover({
@@ -25,65 +28,13 @@ export function VocabularyPopover({
   isSaved = false,
   onToggleSave,
   isAuthenticated = false,
+  detailHref,
 }: VocabularyPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [showAuthNotice, setShowAuthNotice] = useState(false);
 
-  // Close on Escape key or outside click
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        triggerRef?.current?.focus();
-      }
-    };
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        popoverRef.current &&
-        !popoverRef.current.contains(e.target as Node) &&
-        (!triggerRef?.current || !triggerRef.current.contains(e.target as Node))
-      ) {
-        onClose();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handleClickOutside);
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [onClose, triggerRef]);
-
-  // Keep the card inside the viewport. It opens under the word, aligned to its left
-  // edge; a word near the right edge would otherwise push it off-screen and make the
-  // whole page scroll sideways. Measured from the anchor, not the card, because the
-  // card's zoom-in animation scales its bounding box while it opens.
-  useLayoutEffect(() => {
-    const popover = popoverRef.current;
-    if (!popover) return;
-
-    const place = () => {
-      const anchor = popover.offsetParent;
-      if (!(anchor instanceof HTMLElement)) return;
-      const margin = 16;
-      const viewportWidth = document.documentElement.clientWidth;
-      const anchorLeft = anchor.getBoundingClientRect().left;
-      const width = popover.offsetWidth;
-      let left = 0;
-      if (anchorLeft + width > viewportWidth - margin) left = viewportWidth - margin - width - anchorLeft;
-      if (anchorLeft + left < margin) left = margin - anchorLeft;
-      popover.style.left = `${left}px`;
-    };
-
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, []);
+  useAnchoredPopover(popoverRef, onClose, triggerRef);
 
   const handlePronounce = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -185,6 +136,16 @@ export function VocabularyPopover({
             </p>
           )}
         </div>
+      )}
+
+      {detailHref && (
+        <Link
+          href={detailHref}
+          className="mb-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+        >
+          <span>Xem chi tiết: đồng nghĩa, trái nghĩa, ví dụ</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
       )}
 
       {/* Unauthenticated Login Notice */}
