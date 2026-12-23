@@ -28,15 +28,26 @@ const META_REASONING_EFFORT: MetaReasoningEffort = "low";
 /** Room for the answer plus the model's reasoning, which counts towards the limit. */
 const META_MAX_COMPLETION_TOKENS = 32_768;
 
-export type StudyDataProvider = "meta" | "gemini";
+export type StudyDataProvider = "meta" | "gemini" | "queue";
 
 /**
  * Who writes glossaries and dictionary entries. STUDY_DATA_AI picks one;
- * unset, Meta when MODEL_API_KEY is there, otherwise Gemini.
+ * unset, Meta when MODEL_API_KEY is there, otherwise Gemini. "queue" hands the
+ * background work to an outside worker through /api/ai-jobs (src/lib/ai-jobs).
  */
 export function studyDataProvider(): StudyDataProvider {
   const chosen = process.env.STUDY_DATA_AI?.trim().toLowerCase();
-  if (chosen === "meta" || chosen === "gemini") return chosen;
+  if (chosen === "meta" || chosen === "gemini" || chosen === "queue") return chosen;
+  return isMetaConfigured() ? "meta" : "gemini";
+}
+
+/**
+ * The AI this server calls itself. In queue mode that is still needed for an
+ * admin's "make it now" buttons: Meta when it has a key, otherwise Gemini.
+ */
+function directProvider(): "meta" | "gemini" {
+  const provider = studyDataProvider();
+  if (provider !== "queue") return provider;
   return isMetaConfigured() ? "meta" : "gemini";
 }
 
@@ -48,8 +59,8 @@ const STOP_MESSAGES: Partial<Record<FinishReason, string>> = {
 const TIMEOUT_MESSAGE = "Gemini phản hồi quá chậm nên đã dừng chờ. Vui lòng thử lại sau ít phút.";
 const BLOCKED_MESSAGE = "Gemini từ chối xử lý nội dung này.";
 
-const glossaryResponseSchema = toResponseSchema(glossaryBatchSchema);
-const lexemeResponseSchema = toResponseSchema(lexemeBatchSchema);
+export const glossaryResponseSchema = toResponseSchema(glossaryBatchSchema);
+export const lexemeResponseSchema = toResponseSchema(lexemeBatchSchema);
 
 interface StudyJsonRequest<T> {
   system: string;
@@ -90,7 +101,7 @@ function askGemini<T>(req: StudyJsonRequest<T>, totalTimeoutMs: number): Promise
  * because Meta's state is what decides whether the job should go on.
  */
 async function askStudyJson<T>(req: StudyJsonRequest<T>): Promise<StudyJsonResult<T>> {
-  if (studyDataProvider() === "gemini") return askGemini(req, TOTAL_TIMEOUT_MS);
+  if (directProvider() === "gemini") return askGemini(req, TOTAL_TIMEOUT_MS);
 
   const started = Date.now();
   try {
@@ -121,7 +132,7 @@ async function askStudyJson<T>(req: StudyJsonRequest<T>): Promise<StudyJsonResul
   }
 }
 
-const GLOSSARY_SYSTEM = `You write a pop-up glossary for Vietnamese learners of English reading a news article.
+export const GLOSSARY_SYSTEM = `You write a pop-up glossary for Vietnamese learners of English reading a news article.
 For every word in the list, give its meaning AS USED IN THIS ARTICLE, not a list of dictionary senses.
 
 Rules:
@@ -132,7 +143,7 @@ Rules:
 - ipa: IPA of the word as written, between slashes. Empty string for names you are not sure how to say.
 - pos: part of speech in English, as used here.`;
 
-const LEXEME_SYSTEM = `You write entries of an English learner's dictionary for Vietnamese speakers.
+export const LEXEME_SYSTEM = `You write entries of an English learner's dictionary for Vietnamese speakers.
 Each entry is for one lemma. Be accurate, simple and natural; Vietnamese must read like a good bilingual dictionary.
 
 Rules:
@@ -200,19 +211,36 @@ export interface GenerateOptions {
   deadline?: number;
 }
 
+/** The user message of a glossary request: the numbered article, then the words to explain. */
+export function glossaryPrompt(sentences: string[], words: string[]): string {
+  const article = sentences.map((s, i) => `${i + 1}. ${s}`).join("\n");
+  return `ARTICLE:\n${article}\n\nWORDS:\n${words.join("\n")}`;
+}
+
+/** The user message of a dictionary request: one line per lemma, with the senses the site's articles use. */
+export function lexemePrompt(batch: LexemeRequest[]): string {
+  const lines = batch.map(({ lemma, seen }) => {
+    const senses = seen
+      .slice(0, 3)
+      .map((s) => `${s.pos}: ${s.meaningVi}`)
+      .join(" | ");
+    return senses ? `${lemma} (seen in articles: ${senses})` : lemma;
+  });
+  return `LEMMAS:\n${lines.join("\n")}`;
+}
+
 /** Asks the study-data AI for the in-context meaning of each word (glossary keys) of an article. */
 export async function generateGlossary(
   sentences: string[],
   keys: string[],
   { deadline = Infinity }: GenerateOptions = {}
 ): Promise<GeneratedGlossary> {
-  const article = sentences.map((s, i) => `${i + 1}. ${s}`).join("\n");
   const result: GeneratedGlossary = { entries: {}, model: "", inputTokens: 0, outputTokens: 0 };
 
   const ask = async (words: string[]) => {
     const answer = await askStudyJson({
       system: GLOSSARY_SYSTEM,
-      user: `ARTICLE:\n${article}\n\nWORDS:\n${words.join("\n")}`,
+      user: glossaryPrompt(sentences, words),
       schema: glossaryBatchSchema,
       responseJsonSchema: glossaryResponseSchema,
       schemaName: "glossary_batch",
@@ -333,16 +361,9 @@ export async function generateLexemes(requests: LexemeRequest[]): Promise<Genera
   return result;
 
   async function askBatch(batch: LexemeRequest[]) {
-    const lines = batch.map(({ lemma, seen }) => {
-      const senses = seen
-        .slice(0, 3)
-        .map((s) => `${s.pos}: ${s.meaningVi}`)
-        .join(" | ");
-      return senses ? `${lemma} (seen in articles: ${senses})` : lemma;
-    });
     const answer = await askStudyJson({
       system: LEXEME_SYSTEM,
-      user: `LEMMAS:\n${lines.join("\n")}`,
+      user: lexemePrompt(batch),
       schema: lexemeBatchSchema,
       responseJsonSchema: lexemeResponseSchema,
       schemaName: "lexeme_batch",

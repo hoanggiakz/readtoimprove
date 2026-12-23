@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { AiGenerationError, type AiErrorKind } from "@/lib/ai/gemini";
-import { AI_REQUEST_MAX_MS } from "@/lib/glossary/generate";
+import { AI_REQUEST_MAX_MS, studyDataProvider } from "@/lib/glossary/generate";
 import {
   buildArticleGlossary,
   countAllMissingLexemes,
@@ -63,6 +63,16 @@ export async function runStudyDataJob({
     lexemesLeft: 0,
     stoppedBy: "done",
   };
+  // An outside worker does this work through /api/ai-jobs; calling the AI here too would race it.
+  if (studyDataProvider() === "queue") {
+    const [articlesLeft, lexemesLeft] = await Promise.all([
+      findArticlesNeedingGlossary(50).then((ids) => ids.length),
+      countAllMissingLexemes(),
+    ]);
+    log("queue mode: left to the AI job queue");
+    return { ...result, articlesLeft, lexemesLeft, message: "STUDY_DATA_AI=queue: the AI job queue does this work." };
+  }
+
   const timeLeft = () => deadline - Date.now();
   const stop = (reason: Stop) => {
     result.stoppedBy = reason.stoppedBy;

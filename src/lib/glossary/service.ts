@@ -3,7 +3,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AiGenerationError, type AiErrorKind } from "@/lib/ai/gemini";
 import { collectGlossaryKeys } from "@/lib/glossary/tokens";
-import { generateGlossary, generateLexemes, type LexemeRequest } from "@/lib/glossary/generate";
+import { hasQueuedJob } from "@/lib/ai-jobs/sql";
+import { generateGlossary, generateLexemes, type LexemeDraft, type LexemeRequest } from "@/lib/glossary/generate";
 import { hasWordPage, readEntries, type GlossaryEntries, type GlossaryEntry } from "@/lib/glossary/types";
 
 export { readEntries };
@@ -61,27 +62,15 @@ export async function buildArticleGlossary(
   articleId: string,
   { force = false, deadline }: { force?: boolean; deadline?: number } = {}
 ): Promise<GlossaryBuildResult> {
-  const article = await prisma.article.findUnique({
-    where: { id: articleId },
-    select: {
-      sentences: { orderBy: { orderIndex: "asc" }, select: { textEn: true } },
-      glossary: { select: { entries: true, model: true } },
-    },
-  });
-  if (!article) throw new Error("Không tìm thấy bài viết.");
+  const source = await loadGlossarySource(articleId);
+  if (!source) throw new Error("Không tìm thấy bài viết.");
 
-  const sentences = article.sentences.map((s) => s.textEn);
-  const keys = collectGlossaryKeys(sentences);
-  const previous = force ? {} : readEntries(article.glossary?.entries);
-
-  const entries: GlossaryEntries = {};
-  for (const key of keys) {
-    if (previous[key]) entries[key] = previous[key];
-  }
+  const { sentences, keys } = source;
+  const entries: GlossaryEntries = force ? {} : source.entries;
   const reused = Object.keys(entries).length;
   const toGenerate = keys.filter((k) => !entries[k]);
 
-  let model = article.glossary?.model ?? "";
+  let model = source.model;
   let inputTokens = 0;
   let outputTokens = 0;
   let partialError: string | undefined;
@@ -96,6 +85,33 @@ export async function buildArticleGlossary(
     partialErrorKind = errorKind(generated.error);
   }
 
+  const { missing, lemmas } = await saveGlossary(articleId, sentences, keys, entries, model);
+
+  return {
+    words: keys.length,
+    generated: Object.keys(entries).length - reused,
+    reused,
+    missing,
+    lemmas,
+    model,
+    inputTokens,
+    outputTokens,
+    partialError,
+    partialErrorKind,
+  };
+}
+
+/**
+ * Stores the glossary of an article and the lemmas it links to. `entries` must
+ * hold only keys of `keys`; a glossary that misses some is marked unfinished.
+ */
+async function saveGlossary(
+  articleId: string,
+  sentences: string[],
+  keys: string[],
+  entries: GlossaryEntries,
+  model: string
+): Promise<{ missing: number; lemmas: number }> {
   const forms = lemmaForms(entries);
   const missing = keys.filter((k) => !entries[k]).length;
   const sourceHash = (missing > 0 ? PARTIAL_HASH_PREFIX : "") + hashSentences(sentences);
@@ -110,26 +126,64 @@ export async function buildArticleGlossary(
       data: [...forms].map(([lemma, list]) => ({ articleId, lemma, forms: list })),
     }),
   ]);
+  return { missing, lemmas: forms.size };
+}
 
-  return {
-    words: keys.length,
-    generated: Object.keys(entries).length - reused,
-    reused,
-    missing,
-    lemmas: forms.size,
-    model,
-    inputTokens,
-    outputTokens,
-    partialError,
-    partialErrorKind,
-  };
+/** An article's English sentences, its glossary keys and the entries it already has for them. */
+export async function loadGlossarySource(
+  articleId: string
+): Promise<{ sentences: string[]; keys: string[]; entries: GlossaryEntries; model: string } | null> {
+  const article = await prisma.article.findUnique({
+    where: { id: articleId },
+    select: {
+      sentences: { orderBy: { orderIndex: "asc" }, select: { textEn: true } },
+      glossary: { select: { entries: true, model: true } },
+    },
+  });
+  if (!article) return null;
+  const sentences = article.sentences.map((s) => s.textEn);
+  const keys = collectGlossaryKeys(sentences);
+  const previous = readEntries(article.glossary?.entries);
+  const entries: GlossaryEntries = {};
+  for (const key of keys) {
+    if (previous[key]) entries[key] = previous[key];
+  }
+  return { sentences, keys, entries, model: article.glossary?.model ?? "" };
+}
+
+/**
+ * Adds entries written outside this server (by a queue worker) to an article's
+ * glossary, against the article as it is now: words the text no longer has
+ * are dropped, and meanings it already has are kept. Null when the article is gone.
+ */
+export async function saveGlossaryEntries(
+  articleId: string,
+  generated: GlossaryEntries,
+  model: string
+): Promise<{ words: number; added: number; missing: number; lemmas: number } | null> {
+  const source = await loadGlossarySource(articleId);
+  if (!source) return null;
+  const { sentences, keys, entries } = source;
+  let added = 0;
+  for (const key of keys) {
+    if (!entries[key] && generated[key]) {
+      entries[key] = generated[key];
+      added++;
+    }
+  }
+  const saved = await saveGlossary(articleId, sentences, keys, entries, added > 0 ? model : source.model || model);
+  return { words: keys.length, added, ...saved };
 }
 
 /**
  * Published articles (scheduled ones included) whose glossary is missing,
  * unfinished or made from text that has since changed; newest first.
+ * With `skipQueued`, articles the AI job queue already has are left out.
  */
-export async function findArticlesNeedingGlossary(limit = 20): Promise<string[]> {
+export async function findArticlesNeedingGlossary(
+  limit = 20,
+  { skipQueued = false }: { skipQueued?: boolean } = {}
+): Promise<string[]> {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     WITH texts AS (
       SELECT s."articleId",
@@ -143,6 +197,7 @@ export async function findArticlesNeedingGlossary(limit = 20): Promise<string[]>
     LEFT JOIN "ArticleGlossary" g ON g."articleId" = a."id"
     WHERE a."status" = 'PUBLISHED'
       AND (g."id" IS NULL OR g."sourceHash" IS DISTINCT FROM t.hash)
+      ${skipQueued ? Prisma.sql`AND NOT ${hasQueuedJob("GLOSSARY", Prisma.sql`a."id"`)}` : Prisma.empty}
     ORDER BY a."publishedAt" DESC NULLS LAST
     LIMIT ${limit}`;
   return rows.map((r) => r.id);
@@ -199,13 +254,21 @@ export async function getStudyDataStatus(articleId: string): Promise<StudyDataSt
   };
 }
 
-/** Lemmas of the article (or of all articles) that have no dictionary entry yet. */
-async function missingLexemeLemmas(articleId: string | null, limit?: number): Promise<string[]> {
+/**
+ * Lemmas of the article (or of all articles) that have no dictionary entry yet.
+ * With `skipQueued`, lemmas the AI job queue already has are left out.
+ */
+export async function missingLexemeLemmas(
+  articleId: string | null,
+  limit?: number,
+  { skipQueued = false }: { skipQueued?: boolean } = {}
+): Promise<string[]> {
   const rows = await prisma.$queryRaw<{ lemma: string }[]>`
     SELECT DISTINCT al."lemma"
     FROM "ArticleLemma" al
     LEFT JOIN "Lexeme" l ON l."lemma" = al."lemma"
     WHERE l."id" IS NULL ${articleId ? Prisma.sql`AND al."articleId" = ${articleId}` : Prisma.empty}
+      ${skipQueued ? Prisma.sql`AND NOT ${hasQueuedJob("LEXEME", Prisma.sql`al."lemma"`)}` : Prisma.empty}
     ORDER BY al."lemma"
     ${limit ? Prisma.sql`LIMIT ${limit}` : Prisma.empty}`;
   return rows.map((r) => r.lemma);
@@ -221,7 +284,7 @@ async function countMissingLexemes(articleId: string): Promise<number> {
 }
 
 /** The meanings a lemma has in the glossaries of the given articles. */
-async function seenSenses(lemmas: string[]): Promise<Map<string, Pick<GlossaryEntry, "pos" | "meaningVi">[]>> {
+export async function seenSenses(lemmas: string[]): Promise<Map<string, Pick<GlossaryEntry, "pos" | "meaningVi">[]>> {
   const rows = await prisma.articleLemma.findMany({
     where: { lemma: { in: lemmas } },
     select: { lemma: true, forms: true, article: { select: { glossary: { select: { entries: true } } } } },
@@ -262,16 +325,7 @@ export async function fillMissingLexemes(articleId: string | null, limit: number
   const requests: LexemeRequest[] = lemmas.map((lemma) => ({ lemma, seen: senses.get(lemma) ?? [] }));
   const generated = await generateLexemes(requests);
 
-  const { count } = await prisma.lexeme.createMany({
-    data: generated.drafts.map((d) => ({
-      ...d,
-      wordFamily: d.wordFamily as unknown as Prisma.InputJsonValue,
-      collocations: d.collocations as unknown as Prisma.InputJsonValue,
-      examples: d.examples as unknown as Prisma.InputJsonValue,
-      model: generated.model,
-    })),
-    skipDuplicates: true,
-  });
+  const count = await saveLexemeDrafts(generated.drafts, generated.model);
 
   const remaining = articleId ? await countMissingLexemes(articleId) : await countAllMissingLexemes();
   return {
@@ -283,4 +337,20 @@ export async function fillMissingLexemes(articleId: string | null, limit: number
     partialError: generated.error?.message,
     partialErrorKind: errorKind(generated.error),
   };
+}
+
+/** Stores new dictionary entries; a lemma that got one in the meantime keeps it. Returns how many were added. */
+export async function saveLexemeDrafts(drafts: LexemeDraft[], model: string): Promise<number> {
+  if (drafts.length === 0) return 0;
+  const { count } = await prisma.lexeme.createMany({
+    data: drafts.map((d) => ({
+      ...d,
+      wordFamily: d.wordFamily as unknown as Prisma.InputJsonValue,
+      collocations: d.collocations as unknown as Prisma.InputJsonValue,
+      examples: d.examples as unknown as Prisma.InputJsonValue,
+      model,
+    })),
+    skipDuplicates: true,
+  });
+  return count;
 }

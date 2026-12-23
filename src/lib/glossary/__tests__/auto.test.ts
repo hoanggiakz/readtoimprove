@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const { mockService, mockAfter, mockRevalidate } = vi.hoisted(() => ({
   mockService: {
@@ -30,7 +30,23 @@ beforeEach(() => {
   mockService.fillMissingLexemes.mockResolvedValue({ created: 0, remaining: 0 });
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("runStudyDataJob", () => {
+  it("calls no AI in queue mode and only reports what is left", async () => {
+    vi.stubEnv("STUDY_DATA_AI", "queue");
+    mockService.findArticlesNeedingGlossary.mockResolvedValue(["a", "b"]);
+    mockService.countAllMissingLexemes.mockResolvedValue(7);
+
+    const result = await runStudyDataJob({ deadline: later(), log: quiet });
+
+    expect(mockService.buildArticleGlossary).not.toHaveBeenCalled();
+    expect(mockService.fillMissingLexemes).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ stoppedBy: "done", articlesLeft: 2, lexemesLeft: 7 });
+  });
+
   it("makes the missing glossaries, then the dictionary entries, and refreshes the public pages", async () => {
     mockService.findArticlesNeedingGlossary.mockResolvedValueOnce(["new", "old"]).mockResolvedValue([]);
     mockService.fillMissingLexemes
