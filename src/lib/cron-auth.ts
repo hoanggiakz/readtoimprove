@@ -22,6 +22,11 @@ export function getCronSecret(): string | null {
  * `Authorization: Bearer <CRON_SECRET>`. Compared in constant time.
  */
 export function isCronAuthorized(request: NextRequest, secret: string): boolean {
+  return hasBearerToken(request, secret);
+}
+
+/** Whether the request carries `Authorization: Bearer <secret>`, compared in constant time. */
+export function hasBearerToken(request: NextRequest, secret: string): boolean {
   const header = request.headers.get("authorization") ?? "";
   const expected = Buffer.from(`Bearer ${secret}`);
   const received = Buffer.from(header);

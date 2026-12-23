@@ -336,3 +336,41 @@ model Lexeme {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+enum AiJobKind {
+  GLOSSARY
+  LEXEME
+}
+
+enum AiJobStatus {
+  PENDING
+  CLAIMED
+  DONE
+  FAILED
+}
+
+// Work handed to an outside AI worker that polls /api/ai-jobs (src/lib/ai-jobs).
+// Made from what the site is missing (glossaries, dictionary entries) when the
+// worker asks for work; a claim holds a job until leaseUntil.
+model AiJob {
+  id          String      @id @default(cuid())
+  kind        AiJobKind
+  status      AiJobStatus @default(PENDING)
+  // What the job is about: [articleId] for a glossary, the lemmas for dictionary entries.
+  subjects    String[]
+  // What the worker is asked, and what is needed to check its answer.
+  payload     Json
+  attempts    Int         @default(0)
+  // Random per claim; only the worker holding it can answer or give the job back.
+  leaseToken  String?     @unique
+  leaseUntil  DateTime?
+  // Model the worker said it used.
+  model       String?
+  error       String?
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, kind, createdAt])
+}

@@ -16,7 +16,7 @@ const { mockPrisma, mockGenerateGlossary } = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/glossary/generate", () => ({ generateGlossary: mockGenerateGlossary, generateLexemes: vi.fn() }));
 
-import { buildArticleGlossary, hashSentences, lemmaForms, PARTIAL_HASH_PREFIX } from "@/lib/glossary/service";
+import { buildArticleGlossary, hashSentences, lemmaForms, PARTIAL_HASH_PREFIX, saveGlossaryEntries } from "@/lib/glossary/service";
 import type { GlossaryEntry } from "@/lib/glossary/types";
 
 const word = (lemma: string, meaningVi = "nghĩa"): GlossaryEntry => ({ lemma, pos: "noun", kind: "word", ipa: null, meaningVi });
@@ -106,5 +106,47 @@ describe("buildArticleGlossary", () => {
   it("fails for an unknown article", async () => {
     mockPrisma.article.findUnique.mockResolvedValue(null);
     await expect(buildArticleGlossary("nope")).rejects.toThrow("Không tìm thấy bài viết.");
+  });
+});
+
+describe("saveGlossaryEntries", () => {
+  const sentences = [{ textEn: "Banks run." }];
+
+  it("adds a worker's entries for words the article still has, keeping the meanings it already has", async () => {
+    mockPrisma.article.findUnique.mockResolvedValue({
+      sentences,
+      glossary: { entries: { banks: word("bank", "các ngân hàng") }, model: "old-model" },
+    });
+
+    const result = await saveGlossaryEntries(
+      "article-1",
+      { banks: word("bank", "bờ sông"), run: word("run"), gone: word("go") },
+      "queue:muse"
+    );
+
+    expect(result).toEqual({ words: 2, added: 1, missing: 0, lemmas: 2 });
+    const { create } = mockPrisma.articleGlossary.upsert.mock.calls[0][0] as {
+      create: { entries: Record<string, GlossaryEntry>; sourceHash: string; model: string };
+    };
+    expect(create.entries.banks.meaningVi).toBe("các ngân hàng");
+    expect(Object.keys(create.entries).sort()).toEqual(["banks", "run"]);
+    expect(create.sourceHash).toBe(hashSentences(["Banks run."]));
+    expect(create.model).toBe("queue:muse");
+  });
+
+  it("keeps the glossary marked unfinished while words are missing", async () => {
+    mockPrisma.article.findUnique.mockResolvedValue({ sentences, glossary: null });
+
+    const result = await saveGlossaryEntries("article-1", { run: word("run") }, "queue:muse");
+
+    expect(result).toMatchObject({ added: 1, missing: 1 });
+    const { create } = mockPrisma.articleGlossary.upsert.mock.calls[0][0] as { create: { sourceHash: string } };
+    expect(create.sourceHash.startsWith(PARTIAL_HASH_PREFIX)).toBe(true);
+  });
+
+  it("saves nothing for an article that is gone", async () => {
+    mockPrisma.article.findUnique.mockResolvedValue(null);
+    expect(await saveGlossaryEntries("article-1", { run: word("run") }, "queue:muse")).toBeNull();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 });

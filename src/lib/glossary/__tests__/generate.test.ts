@@ -234,6 +234,26 @@ describe("studyDataProvider", () => {
     expect(studyDataProvider()).toBe("gemini");
   });
 
+  it("accepts the job queue", () => {
+    vi.stubEnv("STUDY_DATA_AI", " Queue ");
+    expect(studyDataProvider()).toBe("queue");
+  });
+
+  it("in queue mode, still answers an admin's direct request with Meta, or Gemini without a Meta key", async () => {
+    vi.stubEnv("STUDY_DATA_AI", "queue");
+    vi.stubEnv("MODEL_API_KEY", "test-key");
+    mockMeta.mockResolvedValue({ data: { entries: [raw("solar")] }, model: "muse-test", inputTokens: 1, outputTokens: 1 });
+    await generateGlossary(["Solar power grows."], ["solar"]);
+    expect(mockMeta).toHaveBeenCalledTimes(1);
+    expect(mockGemini).not.toHaveBeenCalled();
+
+    vi.stubEnv("MODEL_API_KEY", "");
+    answerAllWords();
+    await generateGlossary(["Solar power grows."], ["solar"]);
+    expect(mockGemini).toHaveBeenCalledTimes(1);
+    expect(mockMeta).toHaveBeenCalledTimes(1);
+  });
+
   it("picks Meta when unset and a Meta key is there, Gemini otherwise", () => {
     vi.stubEnv("STUDY_DATA_AI", "");
     vi.stubEnv("MODEL_API_KEY", "test-key");
