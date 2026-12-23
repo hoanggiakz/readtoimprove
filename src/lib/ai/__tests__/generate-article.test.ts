@@ -203,6 +203,48 @@ describe("generateBilingualArticle (Gemini)", () => {
     await expect(generateBilingualArticle(request)).rejects.toThrow(/hạn mức/);
   });
 
+  it("names the quota each model hit, in the log and in the message", async () => {
+    const quota = (model: string, perDay: boolean) =>
+      new ApiError({
+        status: 429,
+        message: JSON.stringify({
+          error: {
+            code: 429,
+            details: [
+              {
+                "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                violations: [
+                  {
+                    quotaId: perDay ? "GenerateRequestsPerDayPerProjectPerModel-FreeTier" : "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
+                    quotaValue: perDay ? "50" : "10",
+                    quotaDimensions: { model },
+                  },
+                ],
+              },
+              { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "21s" },
+            ],
+          },
+        }),
+      });
+    mockGenerateContent
+      .mockRejectedValueOnce(quota(DEFAULT_GEMINI_MODEL, false))
+      .mockRejectedValueOnce(quota(FALLBACK_GEMINI_MODEL, true));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const error = await generateBilingualArticle(request).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(AiGenerationError);
+    expect((error as Error).message).toBe(
+      `Đã vượt hạn mức Gemini API (${DEFAULT_GEMINI_MODEL}: hạn mức theo phút 10 request, chờ 21 giây; ` +
+        `${FALLBACK_GEMINI_MODEL}: hạn mức theo ngày 50 request, chờ 21 giây). Vui lòng thử lại sau.`
+    );
+    const lines = warn.mock.calls.map((c) => String(c[0]));
+    expect(lines).toContain(
+      `[gemini] 429 from ${FALLBACK_GEMINI_MODEL}: GenerateRequestsPerDayPerProjectPerModel-FreeTier=50 [${FALLBACK_GEMINI_MODEL}]; retry in 21s`
+    );
+    warn.mockRestore();
+  });
+
   it("tries the other model when the first one's quota is used up, since quotas are per model", async () => {
     mockGenerateContent
       .mockRejectedValueOnce(new ApiError({ message: "Resource exhausted", status: 429 }))
