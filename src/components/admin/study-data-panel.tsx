@@ -57,7 +57,7 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
     async (force: boolean) => {
       setJob("glossary");
       setError(null);
-      setMessage("Gemini đang soạn nghĩa cho từng từ trong bài…");
+      setMessage("AI đang soạn nghĩa cho từng từ trong bài…");
       const result = await generateGlossaryAction(articleId, { force });
       setJob(null);
       if (!result.success || !result.data) {
@@ -151,7 +151,7 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
             className={buttonClass}
             disabled={busy}
             onClick={() => {
-              if (window.confirm("Soạn lại nghĩa cho mọi từ trong bài? Việc này dùng thêm quota Gemini.")) void makeGlossary(true);
+              if (window.confirm("Soạn lại nghĩa cho mọi từ trong bài? Việc này dùng thêm quota AI.")) void makeGlossary(true);
             }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -168,7 +168,7 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
         Bảng tra giúp người đọc chạm vào bất kỳ từ nào để xem nghĩa. Từ điển là nội dung của trang chi tiết từng từ. Cả
-        hai do Gemini soạn tự động: ngay khi bài được xuất bản, và mỗi giờ cho phần còn thiếu (bài cũ, câu vừa sửa, lần
+        hai do AI (Meta Muse, dự phòng Gemini) soạn tự động: ngay khi bài được xuất bản, và mỗi giờ cho phần còn thiếu (bài cũ, câu vừa sửa, lần
         trước hết hạn mức). Các nút ở đây chỉ để làm ngay mà không chờ.
       </p>
     </section>

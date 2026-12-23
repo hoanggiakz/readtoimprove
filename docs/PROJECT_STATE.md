@@ -87,6 +87,7 @@
        - The "Dữ liệu học từ" panel on the edit and sentence pages still lets an admin do it at once. `/words/[lemma]` is a 404 for a word without data.
     4. Rebuilding a glossary keeps earlier meanings and pays only for new words; a sentence hash marks a glossary whose article text changed.
     5. Read-aloud uses the browser's own English voices (`speechSynthesis`), sentence by sentence; nothing is sent to a server.
+    6. Who writes the study data (`src/lib/glossary/generate.ts`): Meta's Muse models (`src/lib/ai/meta.ts`, plain `fetch` to `https://api.meta.ai/v1/chat/completions` with strict JSON Schema output) when `MODEL_API_KEY` is set, otherwise Gemini. `STUDY_DATA_AI=meta|gemini` forces one; `META_STUDY_MODEL` picks the Muse model (default `muse-ember-1.1`, not yet compared with `muse-spark-1.3`). When Meta is overloaded, rate limited, slow or answers badly, Gemini gets the rest of that request's time. A wrong key, used-up credit or unverified billing (401/402/403/404) is a `config` stop and is not hidden behind Gemini. AI article generation stays on Gemini.
   - Consequence: Gemini quota is spent once per article and once per new lemma. On the free tier the fast model is often overloaded and the quota runs out after about ten requests, so old articles are filled in over several hourly runs. GitHub turns scheduled workflows off after 60 days without commits; re-enable it in the Actions tab if that happens.
 
 ## Database Schema Version

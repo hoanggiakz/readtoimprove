@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { AiGenerationError, type AiErrorKind } from "@/lib/ai/gemini";
-import { GEMINI_REQUEST_MAX_MS } from "@/lib/glossary/generate";
+import { AI_REQUEST_MAX_MS } from "@/lib/glossary/generate";
 import {
   buildArticleGlossary,
   countAllMissingLexemes,
@@ -9,17 +9,17 @@ import {
 } from "@/lib/glossary/service";
 import { revalidatePublicContent } from "@/lib/public-cache";
 
-/** Dictionary entries per Gemini round (three requests of twelve run side by side). */
+/** Dictionary entries per AI round (three requests of twelve run side by side). */
 const LEXEMES_PER_ROUND = 36;
-/** Time one step may need: a Gemini request plus the database work around it. */
-const STEP_MS = GEMINI_REQUEST_MAX_MS + 10_000;
+/** Time one step may need: an AI request plus the database work around it. */
+const STEP_MS = AI_REQUEST_MAX_MS + 10_000;
 
 export type StudyDataStop =
   | "done" // nothing left to do
   | "time" // the time budget ran out; the next run goes on
-  | "quota" // Gemini quota used up; the next run after it resets goes on
-  | "config" // GEMINI_API_KEY or the model name is wrong; needs a person
-  | "unavailable"; // Gemini overloaded; the next run tries again
+  | "quota" // AI quota or rate limit used up; the next run goes on
+  | "config" // an API key, credit or model name is wrong; needs a person
+  | "unavailable"; // the AI is overloaded; the next run tries again
 
 export interface StudyDataRunResult {
   glossaries: { articleId: string; words: number; missing: number; generated: number }[];
@@ -44,7 +44,7 @@ function stopForKind(kind: AiErrorKind | undefined, message: string): Stop | nul
 /**
  * Makes the missing glossaries of published articles, then the missing
  * dictionary entries, until `deadline` (epoch ms). `articleId` goes first when
- * given. Stops at once when Gemini's quota is used up, so a scheduled run
+ * given. Stops at once when the AI quota is used up, so a scheduled run
  * never burns requests that cannot succeed; the next run carries on.
  */
 export async function runStudyDataJob({
