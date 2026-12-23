@@ -80,13 +80,17 @@
   - Decision:
     1. Every word of an article gets an in-context Vietnamese meaning from Gemini, stored per article in `ArticleGlossary` (JSON keyed by lower-case word) and never in `Article`, so article queries stay small. The reader loads it after the page is idle from `GET /api/articles/[id]/glossary?v=<updatedAt>`; a matching `v` is cached as immutable.
     2. `ArticleLemma` lists, per article, the lemmas with a word page and their written forms; `Lexeme` holds one dictionary entry per lemma (synonyms, antonyms, word family, collocations, examples), shared by all articles.
-    3. Public requests never call Gemini. Glossaries and dictionary entries are written only by admin actions (`src/lib/actions/study-data.ts`): automatically after an AI article is generated, and from the "Dữ liệu học từ" panel on the edit and sentence pages. Dictionary entries are written 36 at a time, driven by the admin's browser, so no call runs into the function time limit. `/words/[lemma]` is a 404 for a word without data.
+    3. Public requests never call Gemini. Glossaries and dictionary entries are made without anyone pressing a button (`src/lib/glossary/auto.ts`):
+       - When an article is published (created as published, edited while published, or switched to PUBLISHED), the admin action queues the job with `after()`, so the glossary is ready a minute or two later. The admin pages that publish have `maxDuration = 300` for this.
+       - Every hour, `.github/workflows/study-data.yml` calls `GET /api/cron/study-data` with `Authorization: Bearer <CRON_SECRET>` (the GitHub secret `CRON_SECRET` must equal the Vercel one). Each call works for up to 270 s: first glossaries that are missing, unfinished or made from text that has since changed, newest article first, then dictionary entries 36 at a time. The workflow calls again while the run stopped only for time.
+       - A used-up Gemini quota or a wrong key stops the run at once; an overloaded model skips to the next article. The next hourly run carries on. A glossary that still misses words is saved with a `partial:` prefix on `sourceHash`, so it is picked up again.
+       - The "Dữ liệu học từ" panel on the edit and sentence pages still lets an admin do it at once. `/words/[lemma]` is a 404 for a word without data.
     4. Rebuilding a glossary keeps earlier meanings and pays only for new words; a sentence hash marks a glossary whose article text changed.
     5. Read-aloud uses the browser's own English voices (`speechSynthesis`), sentence by sentence; nothing is sent to a server.
-  - Consequence: Gemini quota is spent once per article and once per new lemma. On the free tier the fast model is often overloaded and the quota runs out after about ten requests, so backfilling old articles is done a few at a time.
+  - Consequence: Gemini quota is spent once per article and once per new lemma. On the free tier the fast model is often overloaded and the quota runs out after about ten requests, so old articles are filled in over several hourly runs. GitHub turns scheduled workflows off after 60 days without commits; re-enable it in the Actions tab if that happens.
 
 ## Database Schema Version
-- Last migration: `20261223000000_add_word_study` (additive; apply to production with `prisma migrate deploy` BEFORE merging the code that uses it, because article pages read `ArticleGlossary`)
+- Last migration: `20261223000000_add_word_study` (applied to production on 2026-12-22, before the code that reads `ArticleGlossary` was merged)
 - Seed version: v1 (Original educational content seeder in `prisma/seed.ts`)
 
 ## API Contract Version

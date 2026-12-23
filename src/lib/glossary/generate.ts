@@ -13,7 +13,9 @@ const CONCURRENCY = 3;
 
 // Short, so an overloaded fast model hands over to the main one in time.
 const FIRST_MODEL_TIMEOUT_MS = 30_000;
-const TOTAL_TIMEOUT_MS = 110_000;
+/** The longest one request can take; a batch is only started if it can finish before the caller's deadline. */
+export const GEMINI_REQUEST_MAX_MS = 110_000;
+const TOTAL_TIMEOUT_MS = GEMINI_REQUEST_MAX_MS;
 
 const STOP_MESSAGES: Partial<Record<FinishReason, string>> = {
   [FinishReason.MAX_TOKENS]: "Câu trả lời của Gemini bị cắt giữa chừng. Vui lòng thử lại.",
@@ -100,8 +102,17 @@ export interface GeneratedGlossary {
   error?: Error;
 }
 
+export interface GenerateOptions {
+  /** Epoch ms. Batches that could not finish by then are not started, and their words stay missing. */
+  deadline?: number;
+}
+
 /** Asks Gemini for the in-context meaning of each word (glossary keys) of an article. */
-export async function generateGlossary(sentences: string[], keys: string[]): Promise<GeneratedGlossary> {
+export async function generateGlossary(
+  sentences: string[],
+  keys: string[],
+  { deadline = Infinity }: GenerateOptions = {}
+): Promise<GeneratedGlossary> {
   const article = sentences.map((s, i) => `${i + 1}. ${s}`).join("\n");
   const result: GeneratedGlossary = { entries: {}, model: "", inputTokens: 0, outputTokens: 0 };
 
@@ -126,6 +137,7 @@ export async function generateGlossary(sentences: string[], keys: string[]): Pro
   };
 
   const tryAsk = async (words: string[]) => {
+    if (Date.now() + TOTAL_TIMEOUT_MS > deadline) return;
     try {
       await ask(words);
     } catch (error) {

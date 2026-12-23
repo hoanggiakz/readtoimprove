@@ -1,0 +1,55 @@
+name: Study data
+
+# Every hour, asks the site to make the missing tap-to-translate glossaries
+# and dictionary entries (src/app/api/cron/study-data/route.ts). New articles
+# already get theirs when they are published; this run picks up old articles,
+# edited sentences and anything a used-up Gemini quota left unfinished.
+# The work runs on Vercel, so the Gemini key and database stay there; this
+# workflow only needs CRON_SECRET, the same value as in Vercel.
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: study-data
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: github.repository == 'hoanggiakz/readtoimprove'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://readtoimprove-6nal.vercel.app' }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Check secret
+        run: |
+          [ -n "$CRON_SECRET" ] || { echo "::error::Secret CRON_SECRET is not set"; exit 1; }
+
+      - name: Make glossaries and dictionary entries
+        run: |
+          # Each call works for up to about 4.5 minutes; call again while the
+          # site says there is more and it stopped only for time.
+          for call in 1 2 3 4 5 6; do
+            status=$(curl -sS -o response.json -w '%{http_code}' --max-time 320 \
+              -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/study-data") || status=000
+            if [ "$status" != "200" ]; then
+              echo "::error::Call $call: HTTP $status $(head -c 200 response.json 2>/dev/null)"
+              exit 1
+            fi
+            jq -r '.data | "call '"$call"': \(.stoppedBy); \(.glossaries | length) glossaries, \(.lexemesCreated) entries; left: \(.articlesLeft) articles, \(.lexemesLeft) entries"' response.json
+            stopped=$(jq -r '.data.stoppedBy' response.json)
+            message=$(jq -r '.data.message // empty' response.json)
+            case "$stopped" in
+              quota) echo "::warning::Gemini quota used up; the next run carries on. $message"; break ;;
+              config) echo "::error::Gemini is not configured correctly on Vercel: $message"; exit 1 ;;
+              unavailable) echo "::warning::Gemini unavailable; the next run tries again. $message"; break ;;
+            esac
+            [ "$(jq -r '.more' response.json)" = "true" ] || break
+          done

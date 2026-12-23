@@ -1,16 +1,31 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { AiGenerationError, type AiErrorKind } from "@/lib/ai/gemini";
 import { collectGlossaryKeys } from "@/lib/glossary/tokens";
 import { generateGlossary, generateLexemes, type LexemeRequest } from "@/lib/glossary/generate";
 import { hasWordPage, readEntries, type GlossaryEntries, type GlossaryEntry } from "@/lib/glossary/types";
 
 export { readEntries };
 
-/** Identifies the English text a glossary was made from. */
+/**
+ * Identifies the English text a glossary was made from. Keep in step with the
+ * SQL in findArticlesNeedingGlossary, which computes the same value.
+ */
 export function hashSentences(sentences: string[]): string {
   return createHash("sha256").update(sentences.join("\n")).digest("hex").slice(0, 32);
 }
+
+function errorKind(error: Error | undefined): AiErrorKind | undefined {
+  if (!error) return undefined;
+  return error instanceof AiGenerationError ? error.kind : "unavailable";
+}
+
+/**
+ * Stored in front of the hash of a glossary that still misses some words, so
+ * the background job sees it as unfinished and asks for the rest.
+ */
+export const PARTIAL_HASH_PREFIX = "partial:";
 
 /** Lemmas with a word page, and the written forms each one has in the article. */
 export function lemmaForms(entries: GlossaryEntries): Map<string, string[]> {
@@ -35,13 +50,17 @@ export interface GlossaryBuildResult {
   outputTokens: number;
   /** Set when some batches failed; what did succeed is saved. */
   partialError?: string;
+  partialErrorKind?: AiErrorKind;
 }
 
 /**
  * Makes (or brings up to date) the glossary of one article. Words that already
  * have an entry are kept unless `force` is set, so an edit only pays for new words.
  */
-export async function buildArticleGlossary(articleId: string, { force = false } = {}): Promise<GlossaryBuildResult> {
+export async function buildArticleGlossary(
+  articleId: string,
+  { force = false, deadline }: { force?: boolean; deadline?: number } = {}
+): Promise<GlossaryBuildResult> {
   const article = await prisma.article.findUnique({
     where: { id: articleId },
     select: {
@@ -66,17 +85,20 @@ export async function buildArticleGlossary(articleId: string, { force = false } 
   let inputTokens = 0;
   let outputTokens = 0;
   let partialError: string | undefined;
+  let partialErrorKind: AiErrorKind | undefined;
   if (toGenerate.length > 0) {
-    const generated = await generateGlossary(sentences, toGenerate);
+    const generated = await generateGlossary(sentences, toGenerate, { deadline });
     Object.assign(entries, generated.entries);
     model = generated.model || model;
     inputTokens = generated.inputTokens;
     outputTokens = generated.outputTokens;
     partialError = generated.error?.message;
+    partialErrorKind = errorKind(generated.error);
   }
 
   const forms = lemmaForms(entries);
-  const sourceHash = hashSentences(sentences);
+  const missing = keys.filter((k) => !entries[k]).length;
+  const sourceHash = (missing > 0 ? PARTIAL_HASH_PREFIX : "") + hashSentences(sentences);
   await prisma.$transaction([
     prisma.articleGlossary.upsert({
       where: { articleId },
@@ -93,13 +115,47 @@ export async function buildArticleGlossary(articleId: string, { force = false } 
     words: keys.length,
     generated: Object.keys(entries).length - reused,
     reused,
-    missing: keys.filter((k) => !entries[k]).length,
+    missing,
     lemmas: forms.size,
     model,
     inputTokens,
     outputTokens,
     partialError,
+    partialErrorKind,
   };
+}
+
+/**
+ * Published articles (scheduled ones included) whose glossary is missing,
+ * unfinished or made from text that has since changed; newest first.
+ */
+export async function findArticlesNeedingGlossary(limit = 20): Promise<string[]> {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    WITH texts AS (
+      SELECT s."articleId",
+             left(encode(sha256(convert_to(string_agg(s."textEn", E'\n' ORDER BY s."orderIndex"), 'UTF8')), 'hex'), 32) AS hash
+      FROM "Sentence" s
+      GROUP BY s."articleId"
+    )
+    SELECT a."id"
+    FROM "Article" a
+    JOIN texts t ON t."articleId" = a."id"
+    LEFT JOIN "ArticleGlossary" g ON g."articleId" = a."id"
+    WHERE a."status" = 'PUBLISHED'
+      AND (g."id" IS NULL OR g."sourceHash" IS DISTINCT FROM t.hash)
+    ORDER BY a."publishedAt" DESC NULLS LAST
+    LIMIT ${limit}`;
+  return rows.map((r) => r.id);
+}
+
+/** How many dictionary entries are still to write, over every article. */
+export async function countAllMissingLexemes(): Promise<number> {
+  const rows = await prisma.$queryRaw<{ count: bigint }[]>`
+    SELECT COUNT(DISTINCT al."lemma") AS count
+    FROM "ArticleLemma" al
+    LEFT JOIN "Lexeme" l ON l."lemma" = al."lemma"
+    WHERE l."id" IS NULL`;
+  return Number(rows[0]?.count ?? 0);
 }
 
 export interface StudyDataStatus {
@@ -132,7 +188,9 @@ export async function getStudyDataStatus(articleId: string): Promise<StudyDataSt
   const entries = readEntries(article.glossary?.entries);
   return {
     hasGlossary: Boolean(article.glossary),
-    stale: Boolean(article.glossary) && article.glossary!.sourceHash !== hashSentences(sentences),
+    stale:
+      Boolean(article.glossary) &&
+      article.glossary!.sourceHash.replace(PARTIAL_HASH_PREFIX, "") !== hashSentences(sentences),
     words: keys.length,
     covered: keys.filter((k) => entries[k]).length,
     lemmas: article._count.lemmas,
@@ -189,6 +247,7 @@ export interface LexemeBatchResult {
   inputTokens: number;
   outputTokens: number;
   partialError?: string;
+  partialErrorKind?: AiErrorKind;
 }
 
 /**
@@ -214,7 +273,7 @@ export async function fillMissingLexemes(articleId: string | null, limit: number
     skipDuplicates: true,
   });
 
-  const remaining = articleId ? await countMissingLexemes(articleId) : (await missingLexemeLemmas(null)).length;
+  const remaining = articleId ? await countMissingLexemes(articleId) : await countAllMissingLexemes();
   return {
     created: count,
     remaining,
@@ -222,5 +281,6 @@ export async function fillMissingLexemes(articleId: string | null, limit: number
     inputTokens: generated.inputTokens,
     outputTokens: generated.outputTokens,
     partialError: generated.error?.message,
+    partialErrorKind: errorKind(generated.error),
   };
 }

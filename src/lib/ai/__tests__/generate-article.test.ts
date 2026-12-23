@@ -202,4 +202,24 @@ describe("generateBilingualArticle (Gemini)", () => {
     mockGenerateContent.mockRejectedValue(new ApiError({ message: "Resource exhausted", status: 429 }));
     await expect(generateBilingualArticle(request)).rejects.toThrow(/hạn mức/);
   });
+
+  it("tries the other model when the first one's quota is used up, since quotas are per model", async () => {
+    mockGenerateContent
+      .mockRejectedValueOnce(new ApiError({ message: "Resource exhausted", status: 429 }))
+      .mockResolvedValueOnce(reply({ modelVersion: FALLBACK_GEMINI_MODEL }));
+
+    const result = await generateBilingualArticle(request);
+
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    expect(result.model).toBe(FALLBACK_GEMINI_MODEL);
+  });
+
+  it.each([
+    [429, "quota"],
+    [403, "config"],
+    [503, "unavailable"],
+  ])("labels a %i error as %s, so background jobs know whether to stop", async (status, kind) => {
+    mockGenerateContent.mockRejectedValue(new ApiError({ message: "x", status }));
+    await expect(generateBilingualArticle(request)).rejects.toMatchObject({ kind });
+  });
 });

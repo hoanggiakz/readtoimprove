@@ -1,38 +1,9 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { publishDueArticles } from "@/lib/scheduled-publishing";
-import { isKnownInsecureSecret } from "@/lib/auth-secret";
+import { getCronSecret, isCronAuthorized, MIN_CRON_SECRET_LENGTH } from "@/lib/cron-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const MIN_CRON_SECRET_LENGTH = 32;
-
-/**
- * Returns CRON_SECRET only if it is strong enough to trust; a missing, short
- * or placeholder value (e.g. copied from .env.production.example) counts as
- * not configured.
- */
-function getCronSecret(): string | null {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret || secret.length < MIN_CRON_SECRET_LENGTH || isKnownInsecureSecret(secret)) {
-    return null;
-  }
-  return secret;
-}
-
-/**
- * Vercel Cron sends `Authorization: Bearer <CRON_SECRET>` when CRON_SECRET is
- * set on the project. Fails closed: without a usable secret every request is
- * rejected.
- */
-function isAuthorized(request: NextRequest, secret: string): boolean {
-  const header = request.headers.get("authorization") ?? "";
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const received = Buffer.from(header);
-  if (received.length !== expected.length) return false;
-  return timingSafeEqual(received, expected);
-}
 
 export async function GET(request: NextRequest) {
   const secret = getCronSecret();
@@ -47,7 +18,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if (!isAuthorized(request, secret)) {
+  if (!isCronAuthorized(request, secret)) {
     return NextResponse.json(
       { success: false, error: "UNAUTHORIZED" },
       { status: 401, headers: { "Cache-Control": "no-store" } }
