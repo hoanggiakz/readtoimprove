@@ -6,8 +6,8 @@ import { TranslationMode, ReaderFontSize } from '@/components/reader/reader-tool
 import { VocabularyPopover } from '@/components/reader/vocabulary-popover';
 import { WordPopover } from '@/components/reader/word-popover';
 import { useGlossary } from '@/components/reader/glossary-context';
-import { glossaryKey, tokenize, wordHref } from '@/lib/glossary/tokens';
-import { hasWordPage } from '@/lib/glossary/types';
+import { findNameRuns, glossaryKey, tokenize, wordHref, type NameRun } from '@/lib/glossary/tokens';
+import { hasWordPage, type GlossaryEntry } from '@/lib/glossary/types';
 import { getCefrInfo } from '@/lib/cefr';
 import { cn } from '@/lib/utils';
 import { Eye, EyeOff, Headphones } from 'lucide-react';
@@ -86,15 +86,35 @@ export function BilingualParagraph({
     ),
   });
 
-  const renderPlainText = (sentenceId: string, text: string, offset: number): React.ReactNode => {
+  /** The longest name a word at `position` of the sentence belongs to, among the runs the glossary says are one name. */
+  const nameAt = (runs: NameRun[], position: number) => {
+    let best: { run: NameRun; entry: GlossaryEntry } | null = null;
+    for (const run of runs) {
+      if (position < run.start || position >= run.end) continue;
+      const entry = glossary.lookup(run.key);
+      if (entry?.kind === 'name' && (!best || run.end - run.start > best.run.end - best.run.start)) best = { run, entry };
+    }
+    return best;
+  };
+
+  const renderPlainText = (sentenceId: string, text: string, offset: number, runs: NameRun[]): React.ReactNode => {
     // Without a glossary there is nothing to show for a plain word.
     if (glossary.status === 'none') return text;
+    const prefix = `t:${sentenceId}:`;
+    // A tapped word inside a name opens the whole name, so its other words are marked too.
+    const openName = openWordKey?.startsWith(prefix) ? nameAt(runs, Number(openWordKey.slice(prefix.length))) : null;
     return tokenize(text).map((token) => {
       if (!token.isWord) return <React.Fragment key={token.start}>{token.text}</React.Fragment>;
-      const key = `t:${sentenceId}:${offset + token.start}`;
+      const position = offset + token.start;
+      const key = `${prefix}${position}`;
       if (openWordKey !== key) {
+        const inOpenName = openName && position >= openName.run.start && position < openName.run.end;
         return (
-          <span key={token.start} data-word-key={key} className="cursor-pointer rounded-sm transition-colors hover:bg-primary/10">
+          <span
+            key={token.start}
+            data-word-key={key}
+            className={cn('cursor-pointer rounded-sm transition-colors hover:bg-primary/10', inOpenName && 'bg-primary/15')}
+          >
             {token.text}
           </span>
         );
@@ -109,8 +129,8 @@ export function BilingualParagraph({
             {token.text}
           </span>
           <WordPopover
-            word={token.text}
-            entry={glossary.lookup(glossaryKey(token.text))}
+            word={openName ? openName.run.text : token.text}
+            entry={openName ? openName.entry : glossary.lookup(glossaryKey(token.text))}
             status={glossary.status}
             onClose={closeWord}
             triggerRef={openTriggerRef}
@@ -122,13 +142,14 @@ export function BilingualParagraph({
 
   const renderSentence = (sentence: SentenceDTO) => {
     let offset = 0;
+    const runs = glossary.status === 'none' ? [] : findNameRuns(sentence.textEn);
     return sliceSentenceText(sentence.textEn, sentence.vocabularies).map((slice, idx) => {
       const sliceOffset = offset;
       offset += slice.text.length;
       const highlight = slice.isHighlight ? slice.highlight : undefined;
       const vocab = highlight?.vocabulary;
       if (!highlight || !vocab) {
-        return <React.Fragment key={idx}>{renderPlainText(sentence.id, slice.text, sliceOffset)}</React.Fragment>;
+        return <React.Fragment key={idx}>{renderPlainText(sentence.id, slice.text, sliceOffset, runs)}</React.Fragment>;
       }
 
       const cefrInfo = getCefrInfo(vocab.cefrLevel);

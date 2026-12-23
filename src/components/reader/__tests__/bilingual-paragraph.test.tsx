@@ -96,6 +96,40 @@ describe("Tap a word for its meaning", () => {
     expect(screen.queryByRole("dialog", { name: "Nghĩa của từ English" })).toBeNull();
   });
 
+  it("TC-WORD-04: a word inside a name shows the whole name, the same word elsewhere its own meaning", async () => {
+    const names = [
+      { ...sentence(1, true), textEn: "Leader To Lam came to Hanoi." },
+      { ...sentence(2, false), textEn: "At APEC, he spoke." },
+    ];
+    const entries = {
+      "leader to lam": { lemma: "leader to lam", pos: "phrase", kind: "other", ipa: "", meaningVi: "-" },
+      "to lam": { lemma: "To Lam", pos: "proper noun", kind: "name", ipa: "", meaningVi: "Tô Lâm (lãnh đạo Việt Nam)" },
+      "at apec": { lemma: "at apec", pos: "phrase", kind: "other", ipa: "", meaningVi: "-" },
+      to: { lemma: "to", pos: "preposition", kind: "function", ipa: "/tə/", meaningVi: "đến" },
+      at: { lemma: "at", pos: "preposition", kind: "function", ipa: "/æt/", meaningVi: "tại" },
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ entries }) }));
+    const { container } = render(
+      <GlossaryProvider articleId="article12345" version="17">
+        <BilingualSentenceList sentences={names} />
+      </GlossaryProvider>
+    );
+
+    // "Lam" in "Leader To Lam" starts at 10.
+    fireEvent.click(container.querySelector('[data-word-key="t:s1:10"]')!);
+    const dialog = await screen.findByRole("dialog", { name: "Nghĩa của từ To Lam" });
+    expect(await within(dialog).findByText("Tô Lâm (lãnh đạo Việt Nam)")).toBeInTheDocument();
+    expect(container.querySelector('[data-word-key="t:s1:7"]')).toHaveClass("bg-primary/15");
+
+    // "to" in "came to" is the ordinary word.
+    fireEvent.click(container.querySelector('[data-word-key="t:s1:19"]')!);
+    expect(await screen.findByRole("dialog", { name: "Nghĩa của từ to" })).toHaveTextContent("đến");
+
+    // A run the glossary says is not a name leaves its words alone.
+    fireEvent.click(container.querySelector('[data-word-key="t:s2:0"]')!);
+    expect(await screen.findByRole("dialog", { name: "Nghĩa của từ At" })).toHaveTextContent("tại");
+  });
+
   it("TC-WORD-03: a failed load says so and a later tap tries again", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 500 });
     vi.stubGlobal("fetch", fetchMock);
