@@ -3,8 +3,8 @@ name: Study data
 # Every hour, asks the site to make the missing tap-to-translate glossaries
 # and dictionary entries (src/app/api/cron/study-data/route.ts). New articles
 # already get theirs when they are published; this run picks up old articles,
-# edited sentences and anything a used-up Gemini quota left unfinished.
-# The work runs on Vercel, so the Gemini key and database stay there; this
+# edited sentences and anything a used-up AI quota left unfinished.
+# The work runs on Vercel, so the AI keys and the database stay there; this
 # workflow only needs CRON_SECRET, the same value as in Vercel.
 
 on:
@@ -47,9 +47,9 @@ jobs:
             stopped=$(jq -r '.data.stoppedBy' response.json)
             message=$(jq -r '.data.message // empty' response.json)
             case "$stopped" in
-              quota) echo "::warning::Gemini quota used up; the next run carries on. $message"; break ;;
-              config) echo "::error::Gemini is not configured correctly on Vercel: $message"; exit 1 ;;
-              unavailable) echo "::warning::Gemini unavailable; the next run tries again. $message"; break ;;
+              quota) echo "::warning::AI quota or rate limit used up; the next run carries on. $message"; break ;;
+              config) echo "::error::The study-data AI is not configured correctly on Vercel (key, credit or model): $message"; exit 1 ;;
+              unavailable) echo "::warning::AI unavailable; the next run tries again. $message"; break ;;
             esac
             [ "$(jq -r '.more' response.json)" = "true" ] || break
           done

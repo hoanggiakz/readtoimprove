@@ -4,7 +4,7 @@ import { runStudyDataJob } from "@/lib/glossary/auto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Gemini answers slowly; the job stops well before this.
+// The AI answers slowly; the job stops well before this.
 export const maxDuration = 300;
 
 /** Work stops this long before the function limit, to save and answer in time. */
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
   try {
     const result = await runStudyDataJob({ deadline: started + BUDGET_MS });
     // Call again right away only when the run stopped for time; quota, an
-    // overloaded Gemini or a bad key would fail the same way again.
+    // an overloaded AI or a bad key would fail the same way again.
     const more = result.stoppedBy === "time" && (result.articlesLeft > 0 || result.lexemesLeft > 0);
     console.info(
       `[cron/study-data] ${result.stoppedBy}: ${result.glossaries.length} glossaries, ${result.lexemesCreated} entries, ` +

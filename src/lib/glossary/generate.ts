@@ -1,12 +1,14 @@
 import { FinishReason } from "@google/genai";
-import { fastModels, generateGeminiJson, toResponseSchema } from "@/lib/ai/gemini";
+import type { z } from "zod/v4";
+import { AiGenerationError, fastModels, generateGeminiJson, isAiConfigured, toResponseSchema } from "@/lib/ai/gemini";
+import { generateMetaJson, isMetaConfigured, metaStudyModel, type MetaReasoningEffort } from "@/lib/ai/meta";
 import { glossaryKey } from "@/lib/glossary/tokens";
 import { glossaryBatchSchema, lexemeBatchSchema, type GlossaryBatch, type LexemeBatch } from "@/lib/glossary/schemas";
 import type { BilingualExample, GlossaryEntries, GlossaryEntry, WordFamilyItem } from "@/lib/glossary/types";
 
-/** Words per Gemini request: the answer stays far below the output limit. */
+/** Words per AI request: the answer stays far below the output limit. */
 export const GLOSSARY_BATCH_SIZE = 80;
-/** Dictionary entries per Gemini request; each one is much longer than a glossary line. */
+/** Dictionary entries per AI request; each one is much longer than a glossary line. */
 export const LEXEME_BATCH_SIZE = 12;
 /** Requests in flight at once, to stay inside per-minute quotas. */
 const CONCURRENCY = 3;
@@ -14,8 +16,29 @@ const CONCURRENCY = 3;
 // Short, so an overloaded fast model hands over to the main one in time.
 const FIRST_MODEL_TIMEOUT_MS = 30_000;
 /** The longest one request can take; a batch is only started if it can finish before the caller's deadline. */
-export const GEMINI_REQUEST_MAX_MS = 110_000;
-const TOTAL_TIMEOUT_MS = GEMINI_REQUEST_MAX_MS;
+export const AI_REQUEST_MAX_MS = 110_000;
+const TOTAL_TIMEOUT_MS = AI_REQUEST_MAX_MS;
+
+/** Time Meta gets before Gemini takes over; what is left of AI_REQUEST_MAX_MS goes to Gemini. */
+const META_TIMEOUT_MS = 80_000;
+/** Gemini is not worth starting with less time than this. */
+const MIN_FALLBACK_MS = 25_000;
+/** Reasoning tokens are billed as output; a glossary needs little thought. */
+const META_REASONING_EFFORT: MetaReasoningEffort = "low";
+/** Room for the answer plus the model's reasoning, which counts towards the limit. */
+const META_MAX_COMPLETION_TOKENS = 32_768;
+
+export type StudyDataProvider = "meta" | "gemini";
+
+/**
+ * Who writes glossaries and dictionary entries. STUDY_DATA_AI picks one;
+ * unset, Meta when MODEL_API_KEY is there, otherwise Gemini.
+ */
+export function studyDataProvider(): StudyDataProvider {
+  const chosen = process.env.STUDY_DATA_AI?.trim().toLowerCase();
+  if (chosen === "meta" || chosen === "gemini") return chosen;
+  return isMetaConfigured() ? "meta" : "gemini";
+}
 
 const STOP_MESSAGES: Partial<Record<FinishReason, string>> = {
   [FinishReason.MAX_TOKENS]: "Câu trả lời của Gemini bị cắt giữa chừng. Vui lòng thử lại.",
@@ -27,6 +50,76 @@ const BLOCKED_MESSAGE = "Gemini từ chối xử lý nội dung này.";
 
 const glossaryResponseSchema = toResponseSchema(glossaryBatchSchema);
 const lexemeResponseSchema = toResponseSchema(lexemeBatchSchema);
+
+interface StudyJsonRequest<T> {
+  system: string;
+  user: string;
+  schema: z.ZodType<T>;
+  responseJsonSchema: Record<string, unknown>;
+  schemaName: string;
+}
+
+interface StudyJsonResult<T> {
+  data: T;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+function askGemini<T>(req: StudyJsonRequest<T>, totalTimeoutMs: number): Promise<StudyJsonResult<T>> {
+  return generateGeminiJson({
+    models: fastModels(),
+    systemInstruction: req.system,
+    contents: req.user,
+    schema: req.schema,
+    responseJsonSchema: req.responseJsonSchema,
+    maxOutputTokens: 16384,
+    firstModelTimeoutMs: Math.min(FIRST_MODEL_TIMEOUT_MS, totalTimeoutMs),
+    totalTimeoutMs,
+    stopMessages: STOP_MESSAGES,
+    timeoutMessage: TIMEOUT_MESSAGE,
+    blockedMessage: BLOCKED_MESSAGE,
+  });
+}
+
+/**
+ * One JSON request to the study-data AI, finished within AI_REQUEST_MAX_MS.
+ * When Meta is overloaded, rate limited, slow or answers badly, Gemini gets the
+ * time that is left. A wrong Meta key or used-up credit is not hidden that way:
+ * it needs a person. When Gemini fails too, Meta's error is the one returned,
+ * because Meta's state is what decides whether the job should go on.
+ */
+async function askStudyJson<T>(req: StudyJsonRequest<T>): Promise<StudyJsonResult<T>> {
+  if (studyDataProvider() === "gemini") return askGemini(req, TOTAL_TIMEOUT_MS);
+
+  const started = Date.now();
+  try {
+    return await generateMetaJson({
+      model: metaStudyModel(),
+      system: req.system,
+      user: req.user,
+      schema: req.schema,
+      responseJsonSchema: req.responseJsonSchema,
+      schemaName: req.schemaName,
+      maxCompletionTokens: META_MAX_COMPLETION_TOKENS,
+      reasoningEffort: META_REASONING_EFFORT,
+      timeoutMs: META_TIMEOUT_MS,
+    });
+  } catch (error) {
+    const kind = error instanceof AiGenerationError ? error.kind : "unavailable";
+    const left = TOTAL_TIMEOUT_MS - (Date.now() - started);
+    if (kind === "config" || !isAiConfigured() || left < MIN_FALLBACK_MS) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn(`[study-data] Meta failed (${kind}: ${reason}); trying Gemini`);
+    try {
+      return await askGemini(req, left);
+    } catch (fallbackError) {
+      const fallbackReason = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+      console.warn(`[study-data] Gemini fallback failed too: ${fallbackReason}`);
+      throw error;
+    }
+  }
+}
 
 const GLOSSARY_SYSTEM = `You write a pop-up glossary for Vietnamese learners of English reading a news article.
 For every word in the list, give its meaning AS USED IN THIS ARTICLE, not a list of dictionary senses.
@@ -107,7 +200,7 @@ export interface GenerateOptions {
   deadline?: number;
 }
 
-/** Asks Gemini for the in-context meaning of each word (glossary keys) of an article. */
+/** Asks the study-data AI for the in-context meaning of each word (glossary keys) of an article. */
 export async function generateGlossary(
   sentences: string[],
   keys: string[],
@@ -117,18 +210,12 @@ export async function generateGlossary(
   const result: GeneratedGlossary = { entries: {}, model: "", inputTokens: 0, outputTokens: 0 };
 
   const ask = async (words: string[]) => {
-    const answer = await generateGeminiJson({
-      models: fastModels(),
-      systemInstruction: GLOSSARY_SYSTEM,
-      contents: `ARTICLE:\n${article}\n\nWORDS:\n${words.join("\n")}`,
+    const answer = await askStudyJson({
+      system: GLOSSARY_SYSTEM,
+      user: `ARTICLE:\n${article}\n\nWORDS:\n${words.join("\n")}`,
       schema: glossaryBatchSchema,
       responseJsonSchema: glossaryResponseSchema,
-      maxOutputTokens: 16384,
-      firstModelTimeoutMs: FIRST_MODEL_TIMEOUT_MS,
-      totalTimeoutMs: TOTAL_TIMEOUT_MS,
-      stopMessages: STOP_MESSAGES,
-      timeoutMessage: TIMEOUT_MESSAGE,
-      blockedMessage: BLOCKED_MESSAGE,
+      schemaName: "glossary_batch",
     });
     Object.assign(result.entries, toGlossaryEntries(answer.data, words));
     result.model ||= answer.model;
@@ -232,7 +319,7 @@ export interface GeneratedLexemes {
   error?: Error;
 }
 
-/** Asks Gemini for full dictionary entries of the given lemmas. */
+/** Asks the study-data AI for full dictionary entries of the given lemmas. */
 export async function generateLexemes(requests: LexemeRequest[]): Promise<GeneratedLexemes> {
   const result: GeneratedLexemes = { drafts: [], model: "", inputTokens: 0, outputTokens: 0 };
   await mapLimit(chunk(requests, LEXEME_BATCH_SIZE), CONCURRENCY, async (batch) => {
@@ -253,18 +340,12 @@ export async function generateLexemes(requests: LexemeRequest[]): Promise<Genera
         .join(" | ");
       return senses ? `${lemma} (seen in articles: ${senses})` : lemma;
     });
-    const answer = await generateGeminiJson({
-      models: fastModels(),
-      systemInstruction: LEXEME_SYSTEM,
-      contents: `LEMMAS:\n${lines.join("\n")}`,
+    const answer = await askStudyJson({
+      system: LEXEME_SYSTEM,
+      user: `LEMMAS:\n${lines.join("\n")}`,
       schema: lexemeBatchSchema,
       responseJsonSchema: lexemeResponseSchema,
-      maxOutputTokens: 16384,
-      firstModelTimeoutMs: FIRST_MODEL_TIMEOUT_MS,
-      totalTimeoutMs: TOTAL_TIMEOUT_MS,
-      stopMessages: STOP_MESSAGES,
-      timeoutMessage: TIMEOUT_MESSAGE,
-      blockedMessage: BLOCKED_MESSAGE,
+      schemaName: "lexeme_batch",
     });
     result.drafts.push(...toLexemeDrafts(answer.data, batch.map((b) => b.lemma)));
     result.model ||= answer.model;

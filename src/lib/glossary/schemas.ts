@@ -3,7 +3,7 @@ import { GLOSSARY_KINDS } from "@/lib/glossary/types";
 
 const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 
-/** What Gemini returns for one batch of an article's words. */
+/** What the AI returns for one batch of an article's words. */
 export const glossaryBatchSchema = z.object({
   entries: z.array(
     z.object({
@@ -20,7 +20,7 @@ export type GlossaryBatch = z.infer<typeof glossaryBatchSchema>;
 
 const example = z.object({ en: z.string(), vi: z.string() });
 
-/** What Gemini returns for one batch of dictionary entries. */
+/** What the AI returns for one batch of dictionary entries. */
 export const lexemeBatchSchema = z.object({
   entries: z.array(
     z.object({
