@@ -1,5 +1,6 @@
 import { ApiError, FinishReason, GoogleGenAI } from "@google/genai";
 import { z } from "zod/v4";
+import { describeQuotaForAdmin, describeQuotaForLog, readQuotaDetails } from "@/lib/ai/gemini-quota";
 
 /** Gemini model used when GEMINI_MODEL is not set. */
 export const DEFAULT_GEMINI_MODEL = "gemini-helium";
@@ -90,6 +91,8 @@ export async function generateGeminiJson<T>(req: GeminiJsonRequest<T>): Promise<
   const deadline = Date.now() + req.totalTimeoutMs;
   let response;
   let model = models[0];
+  // Which quotas were hit, model by model, for the error message.
+  const quotaNotes: string[] = [];
   for (const [attempt, candidate] of models.entries()) {
     model = candidate;
     const isLast = attempt === models.length - 1;
@@ -113,6 +116,11 @@ export async function generateGeminiJson<T>(req: GeminiJsonRequest<T>): Promise<
       const timedOut = controller.signal.aborted;
       const status = error instanceof ApiError ? error.status : undefined;
       const unavailable = status !== undefined && UNAVAILABLE_STATUSES.has(status);
+      if (status === 429) {
+        const details = readQuotaDetails((error as ApiError).message);
+        console.warn(`[gemini] ${describeQuotaForLog(model, details)}`);
+        quotaNotes.push(describeQuotaForAdmin(model, details));
+      }
       // Quotas are per model, so the next model may still have requests left.
       if ((timedOut || unavailable || status === 429) && !isLast) {
         console.warn(`Gemini model ${model} ${timedOut ? "timed out" : `failed (${status})`}; trying ${models[attempt + 1]}`);
@@ -125,7 +133,7 @@ export async function generateGeminiJson<T>(req: GeminiJsonRequest<T>): Promise<
       }
       if (error.status === 429) {
         throw new AiGenerationError(
-          "Đã vượt hạn mức Gemini API (giới hạn tốc độ hoặc hạn mức miễn phí). Vui lòng thử lại sau.",
+          `Đã vượt hạn mức Gemini API (${quotaNotes.join("; ")}). Vui lòng thử lại sau.`,
           "quota"
         );
       }
