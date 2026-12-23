@@ -11,18 +11,15 @@ import type { StudyDataStatus } from "@/lib/glossary/service";
 
 interface StudyDataPanelProps {
   articleId: string;
-  /** Start making the glossary and dictionary as soon as the panel shows (after AI generation). */
-  autoStart?: boolean;
 }
 
 type Job = null | "glossary" | "lexemes";
 
-export function StudyDataPanel({ articleId, autoStart = false }: StudyDataPanelProps) {
+export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
   const [status, setStatus] = React.useState<StudyDataStatus | null>(null);
   const [job, setJob] = React.useState<Job>(null);
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const started = React.useRef(false);
   const cancelled = React.useRef(false);
 
   const refresh = React.useCallback(async () => {
@@ -89,15 +86,10 @@ export function StudyDataPanel({ articleId, autoStart = false }: StudyDataPanelP
   }, []);
 
   React.useEffect(() => {
-    if (started.current) return;
-    started.current = true;
     void (async () => {
-      const current = await refresh();
-      if (!autoStart || !current) return;
-      const ok = current.hasGlossary && !current.stale ? true : await makeGlossary(false);
-      if (ok) await fillDictionary();
+      await refresh();
     })();
-  }, [autoStart, refresh, makeGlossary, fillDictionary]);
+  }, [refresh]);
 
   const busy = job !== null;
   const buttonClass =
@@ -176,7 +168,8 @@ export function StudyDataPanel({ articleId, autoStart = false }: StudyDataPanelP
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
         Bảng tra giúp người đọc chạm vào bất kỳ từ nào để xem nghĩa. Từ điển là nội dung của trang chi tiết từng từ. Cả
-        hai do Gemini soạn; sửa câu xong hãy bấm cập nhật để chỉ soạn thêm các từ mới.
+        hai do Gemini soạn tự động: ngay khi bài được xuất bản, và mỗi giờ cho phần còn thiếu (bài cũ, câu vừa sửa, lần
+        trước hết hạn mức). Các nút ở đây chỉ để làm ngay mà không chờ.
       </p>
     </section>
   );

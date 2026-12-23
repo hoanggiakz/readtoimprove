@@ -146,7 +146,7 @@ export function AiArticlePreview({ article, onReset }: { article: Generated; onR
       </article>
 
       {/* Made right away, so the article is ready for tap-to-translate when it is published. */}
-      <StudyDataPanel articleId={article.id} autoStart />
+      <StudyDataPanel articleId={article.id} />
 
       <div className="flex flex-wrap items-center gap-2">
         {state === "draft" ? (

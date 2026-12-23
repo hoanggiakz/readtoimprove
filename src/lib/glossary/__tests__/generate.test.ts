@@ -164,6 +164,14 @@ describe("generateGlossary", () => {
     expect(result.error?.message).toBe("quota");
   });
 
+  it("does not start a batch that could not finish before the deadline", async () => {
+    answerAllWords();
+    const result = await generateGlossary(["A sentence."], keys, { deadline: Date.now() + 5_000 });
+    expect(mockGemini).not.toHaveBeenCalled();
+    expect(result.entries).toEqual({});
+    expect(result.error).toBeUndefined();
+  });
+
   it("fails when no batch worked", async () => {
     mockGemini.mockRejectedValue(new Error("down"));
     await expect(generateGlossary(["A sentence."], ["one", "two"])).rejects.toThrow("down");

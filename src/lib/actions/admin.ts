@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { revalidatePublicContent } from "@/lib/public-cache";
+import { queueStudyData } from "@/lib/glossary/auto";
 import { ArticleStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAudit } from "@/lib/security";
@@ -95,6 +96,7 @@ export async function createArticleAction(rawInput: unknown): Promise<ActionResu
 
   revalidatePath("/secure-console-x7/articles");
   revalidatePublicContent();
+  if (article.status === ArticleStatus.PUBLISHED) queueStudyData(article.id);
   return { success: true, data: { id: article.id, slug: article.slug } };
 }
 
@@ -185,6 +187,7 @@ export async function updateArticleAction(
   revalidatePath("/secure-console-x7/articles");
   revalidatePath(`/secure-console-x7/articles/${id}/edit`);
   revalidatePublicContent();
+  if (updated.status === ArticleStatus.PUBLISHED) queueStudyData(updated.id);
   return { success: true, data: { id: updated.id, slug: updated.slug } };
 }
 
@@ -315,6 +318,8 @@ export async function setArticleStatusAction(
 
   revalidatePath("/secure-console-x7/articles");
   revalidatePublicContent();
+  // Make the tap-to-translate glossary right away instead of at the next hourly run.
+  if (targetStatus === ArticleStatus.PUBLISHED) queueStudyData(articleId);
   return { success: true, data: { id: updated.id, status: updated.status } };
 }
 

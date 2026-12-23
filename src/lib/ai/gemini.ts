@@ -16,7 +16,23 @@ export const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com";
 /** Server-side failures another model may not have: internal error, overloaded, deadline exceeded. */
 const UNAVAILABLE_STATUSES = new Set([500, 503, 504]);
 
-export class AiGenerationError extends Error {}
+/**
+ * - quota: the API key ran out of requests (429); waiting is the only fix
+ * - config: the key or the model name is wrong, or no key is set
+ * - unavailable: the models are overloaded or too slow right now
+ * - output: the answer was blocked, cut off or not in the expected format
+ */
+export type AiErrorKind = "quota" | "config" | "unavailable" | "output";
+
+export class AiGenerationError extends Error {
+  constructor(
+    message: string,
+    readonly kind: AiErrorKind = "output"
+  ) {
+    super(message);
+    this.name = "AiGenerationError";
+  }
+}
 
 let client: GoogleGenAI | null = null;
 function getClient(): GoogleGenAI {
@@ -67,7 +83,7 @@ export interface GeminiJsonResult<T> {
 /** Asks Gemini for a JSON answer and checks it against a zod schema. Messages are for admins, in Vietnamese. */
 export async function generateGeminiJson<T>(req: GeminiJsonRequest<T>): Promise<GeminiJsonResult<T>> {
   if (!isAiConfigured()) {
-    throw new AiGenerationError("Chưa cấu hình GEMINI_API_KEY trên máy chủ.");
+    throw new AiGenerationError("Chưa cấu hình GEMINI_API_KEY trên máy chủ.", "config");
   }
 
   const models = [...new Set(req.models)];
@@ -97,20 +113,24 @@ export async function generateGeminiJson<T>(req: GeminiJsonRequest<T>): Promise<
       const timedOut = controller.signal.aborted;
       const status = error instanceof ApiError ? error.status : undefined;
       const unavailable = status !== undefined && UNAVAILABLE_STATUSES.has(status);
-      if ((timedOut || unavailable) && !isLast) {
+      // Quotas are per model, so the next model may still have requests left.
+      if ((timedOut || unavailable || status === 429) && !isLast) {
         console.warn(`Gemini model ${model} ${timedOut ? "timed out" : `failed (${status})`}; trying ${models[attempt + 1]}`);
         continue;
       }
-      if (timedOut) throw new AiGenerationError(req.timeoutMessage);
+      if (timedOut) throw new AiGenerationError(req.timeoutMessage, "unavailable");
       if (!(error instanceof ApiError)) throw error;
       if (error.status === 400 || error.status === 401 || error.status === 403) {
-        throw new AiGenerationError(`GEMINI_API_KEY hoặc tên mô hình "${model}" không hợp lệ: ${error.message}`);
+        throw new AiGenerationError(`GEMINI_API_KEY hoặc tên mô hình "${model}" không hợp lệ: ${error.message}`, "config");
       }
       if (error.status === 429) {
-        throw new AiGenerationError("Đã vượt hạn mức Gemini API (giới hạn tốc độ hoặc hạn mức miễn phí). Vui lòng thử lại sau.");
+        throw new AiGenerationError(
+          "Đã vượt hạn mức Gemini API (giới hạn tốc độ hoặc hạn mức miễn phí). Vui lòng thử lại sau.",
+          "quota"
+        );
       }
       if (unavailable) {
-        throw new AiGenerationError("Các mô hình Gemini đang quá tải. Vui lòng thử lại sau ít phút.");
+        throw new AiGenerationError("Các mô hình Gemini đang quá tải. Vui lòng thử lại sau ít phút.", "unavailable");
       }
       throw new AiGenerationError(`Lỗi từ Gemini API (${error.status}): ${error.message}`);
     } finally {
@@ -118,7 +138,7 @@ export async function generateGeminiJson<T>(req: GeminiJsonRequest<T>): Promise<
     }
   }
   if (!response) {
-    throw new AiGenerationError("Không nhận được phản hồi từ Gemini. Vui lòng thử lại.");
+    throw new AiGenerationError("Không nhận được phản hồi từ Gemini. Vui lòng thử lại.", "unavailable");
   }
 
   if (response.promptFeedback?.blockReason) {

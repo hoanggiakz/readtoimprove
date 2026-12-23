@@ -16,7 +16,7 @@ const { mockPrisma, mockGenerateGlossary } = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/glossary/generate", () => ({ generateGlossary: mockGenerateGlossary, generateLexemes: vi.fn() }));
 
-import { buildArticleGlossary, hashSentences, lemmaForms } from "@/lib/glossary/service";
+import { buildArticleGlossary, hashSentences, lemmaForms, PARTIAL_HASH_PREFIX } from "@/lib/glossary/service";
 import type { GlossaryEntry } from "@/lib/glossary/types";
 
 const word = (lemma: string, meaningVi = "nghĩa"): GlossaryEntry => ({ lemma, pos: "noun", kind: "word", ipa: null, meaningVi });
@@ -55,12 +55,15 @@ describe("buildArticleGlossary", () => {
 
     const result = await buildArticleGlossary("article-1");
 
-    expect(mockGenerateGlossary).toHaveBeenCalledWith(["Banks run.", "The bank runs."], ["the", "bank", "runs"]);
+    expect(mockGenerateGlossary).toHaveBeenCalledWith(["Banks run.", "The bank runs."], ["the", "bank", "runs"], {
+      deadline: undefined,
+    });
     expect(result).toMatchObject({ words: 5, reused: 2, generated: 3, missing: 0, lemmas: 2, model: "gemini-test" });
 
     const saved = mockPrisma.articleGlossary.upsert.mock.calls[0][0] as { update: { entries: Record<string, unknown>; sourceHash: string } };
     // A word no longer in the article is dropped.
     expect(Object.keys(saved.update.entries).sort()).toEqual(["bank", "banks", "run", "runs", "the"]);
+    // Complete: the plain hash, so the background job leaves it alone.
     expect(saved.update.sourceHash).toBe(hashSentences(["Banks run.", "The bank runs."]));
     expect(mockPrisma.articleLemma.deleteMany).toHaveBeenCalledWith({ where: { articleId: "article-1" } });
     expect(mockPrisma.articleLemma.createMany.mock.calls[0][0]).toEqual({
@@ -90,10 +93,14 @@ describe("buildArticleGlossary", () => {
     });
     mockGenerateGlossary.mockResolvedValue({ entries: {}, model: "m", inputTokens: 0, outputTokens: 0, error: new Error("quota") });
 
-    const result = await buildArticleGlossary("article-1", { force: true });
+    const deadline = Date.now() + 60_000;
+    const result = await buildArticleGlossary("article-1", { force: true, deadline });
 
-    expect(mockGenerateGlossary).toHaveBeenCalledWith(["Banks run."], ["banks", "run"]);
-    expect(result).toMatchObject({ reused: 0, missing: 2, partialError: "quota" });
+    expect(mockGenerateGlossary).toHaveBeenCalledWith(["Banks run."], ["banks", "run"], { deadline });
+    expect(result).toMatchObject({ reused: 0, missing: 2, partialError: "quota", partialErrorKind: "unavailable" });
+    // Unfinished: marked so the background job asks for the missing words later.
+    const saved = mockPrisma.articleGlossary.upsert.mock.calls[0][0] as { update: { sourceHash: string } };
+    expect(saved.update.sourceHash).toBe(PARTIAL_HASH_PREFIX + hashSentences(["Banks run."]));
   });
 
   it("fails for an unknown article", async () => {
