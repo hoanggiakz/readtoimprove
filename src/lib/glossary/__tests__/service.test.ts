@@ -109,6 +109,17 @@ describe("buildArticleGlossary", () => {
   });
 });
 
+describe("hashSentences", () => {
+  it("changes with the way keys are found, so old glossaries are checked again", async () => {
+    const { createHash } = await import("node:crypto");
+    const plain = createHash("sha256").update("Banks run.").digest("hex").slice(0, 32);
+    expect(hashSentences(["Banks run."])).not.toBe(plain);
+    expect(hashSentences(["Banks run."])).toBe(
+      createHash("sha256").update("v2\nBanks run.").digest("hex").slice(0, 32)
+    );
+  });
+});
+
 describe("saveGlossaryEntries", () => {
   const sentences = [{ textEn: "Banks run." }];
 

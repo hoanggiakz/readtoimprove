@@ -10,11 +10,21 @@ import { hasWordPage, readEntries, type GlossaryEntries, type GlossaryEntry } fr
 export { readEntries };
 
 /**
- * Identifies the English text a glossary was made from. Keep in step with the
- * SQL in findArticlesNeedingGlossary, which computes the same value.
+ * Changes whenever the glossary keys of a text change for the same text (a new
+ * tokenizer, name runs), so every glossary is checked again and only new keys
+ * go to the AI. Version 1 had no prefix; 2 added digits in words and name runs.
+ */
+export const GLOSSARY_KEYS_VERSION = 2;
+
+/**
+ * Identifies the English text a glossary was made from, and how its keys were
+ * found. Keep in step with the SQL in findArticlesNeedingGlossary.
  */
 export function hashSentences(sentences: string[]): string {
-  return createHash("sha256").update(sentences.join("\n")).digest("hex").slice(0, 32);
+  return createHash("sha256")
+    .update(`v${GLOSSARY_KEYS_VERSION}\n${sentences.join("\n")}`)
+    .digest("hex")
+    .slice(0, 32);
 }
 
 function errorKind(error: Error | undefined): AiErrorKind | undefined {
@@ -187,7 +197,8 @@ export async function findArticlesNeedingGlossary(
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     WITH texts AS (
       SELECT s."articleId",
-             left(encode(sha256(convert_to(string_agg(s."textEn", E'\n' ORDER BY s."orderIndex"), 'UTF8')), 'hex'), 32) AS hash
+             left(encode(sha256(convert_to(
+               ${`v${GLOSSARY_KEYS_VERSION}\n`}::text || string_agg(s."textEn", E'\n' ORDER BY s."orderIndex"), 'UTF8')), 'hex'), 32) AS hash
       FROM "Sentence" s
       GROUP BY s."articleId"
     )

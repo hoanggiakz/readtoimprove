@@ -141,7 +141,9 @@ Rules:
 - kind: "word" for nouns, verbs, adjectives and adverbs a learner would look up; "function" for articles, pronouns, prepositions, conjunctions, auxiliaries and other grammar words; "name" for people, places, organisations, brands and abbreviations; "other" for anything else.
 - meaningVi: short natural Vietnamese (2-8 words) that fits the sentence. For a "function" word, give the meaning or role it has here (e.g. "của", "đã (thì quá khứ)"). For a "name", say who or what it is in a few words (e.g. "Hà Nội (thủ đô Việt Nam)"). Do not invent facts beyond the article.
 - ipa: IPA of the word as written, between slashes. Empty string for names you are not sure how to say.
-- pos: part of speech in English, as used here.`;
+- pos: part of speech in English, as used here.
+- An item with spaces is a run of capitalised words from the article (e.g. "to lam", "united states", "at apec"). If the run is ONE name of a person, place, organisation, event or thing (a title with the name counts, e.g. "president donald trump's"), give kind "name", the name in its usual spelling as lemma, "proper noun" as pos, and say who or what it is in meaningVi. If it is not one name (e.g. "at apec", "for vietnam"), give kind "other", the item itself as lemma, "phrase" as pos, an empty ipa and "-" as meaningVi.
+- A single word that also appears inside a name: explain its ordinary use elsewhere in the article ("to" in "to attend"), or the name part when it only appears in the name ("lam" -> "Lâm (tên riêng)").`;
 
 export const LEXEME_SYSTEM = `You write entries of an English learner's dictionary for Vietnamese speakers.
 Each entry is for one lemma. Be accurate, simple and natural; Vietnamese must read like a good bilingual dictionary.
@@ -181,7 +183,7 @@ export function toGlossaryEntries(batch: GlossaryBatch, requested: string[]): Gl
   const wanted = new Set(requested);
   const entries: GlossaryEntries = {};
   for (const raw of batch.entries) {
-    const key = glossaryKey(raw.word.trim());
+    const key = glossaryKey(raw.word.trim().replace(/\s+/g, " "));
     const meaningVi = clip(raw.meaningVi, 160);
     if (!wanted.has(key) || entries[key] || !meaningVi) continue;
     const lemma = clip(raw.lemma, 60) || key;

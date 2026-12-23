@@ -53,6 +53,14 @@ afterEach(() => {
 });
 
 describe("toGlossaryEntries", () => {
+  it("matches a name run however the AI spaced or capitalised it", () => {
+    const entries = toGlossaryEntries(
+      { entries: [raw(" To  Lam ", { lemma: "To Lam", kind: "name", pos: "proper noun" })] },
+      ["to lam"]
+    );
+    expect(entries["to lam"]).toMatchObject({ lemma: "To Lam", kind: "name" });
+  });
+
   it("keeps only the words that were asked for, keyed like the reader looks them up", () => {
     const entries = toGlossaryEntries(
       {

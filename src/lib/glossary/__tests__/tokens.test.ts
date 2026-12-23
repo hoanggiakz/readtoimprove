@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { collectGlossaryKeys, glossaryKey, isValidLemma, tokenize, wordHref } from "@/lib/glossary/tokens";
+import { collectGlossaryKeys, findNameRuns, glossaryKey, isNameRunKey, isValidLemma, tokenize, wordHref } from "@/lib/glossary/tokens";
 
 describe("tokenize", () => {
   it("splits words from the text between them and keeps every offset", () => {
@@ -30,9 +30,43 @@ describe("tokenize", () => {
     expect(words).toEqual(["It’s", "o’clock"]);
   });
 
+  it("keeps digits after the first letter, so G20 and COVID-19 stay whole, but leaves numbers alone out", () => {
+    const words = tokenize("The G20 met in 2027 about COVID-19 and B2 levels.").filter((t) => t.isWord).map((t) => t.text);
+    expect(words).toEqual(["The", "G20", "met", "in", "about", "COVID-19", "and", "B2", "levels"]);
+  });
+
   it("returns nothing for empty text and a single non-word token for symbols", () => {
     expect(tokenize("")).toEqual([]);
     expect(tokenize("— 100%")).toEqual([{ text: "— 100%", start: 0, isWord: false }]);
+  });
+});
+
+describe("findNameRuns", () => {
+  const keys = (text: string) => findNameRuns(text).map((r) => r.key);
+
+  it("finds runs of capitalised words one space apart, with their place in the text", () => {
+    const text = "Vietnamese leader To Lam met President Donald Trump's team in the United States.";
+    expect(keys(text)).toEqual(["to lam", "president donald trump's", "united states"]);
+    const [first] = findNameRuns(text);
+    expect(first).toEqual({ key: "to lam", text: "To Lam", start: 18, end: 24 });
+  });
+
+  it("ends a run at punctuation, a lower-case word or a number", () => {
+    expect(keys("During the trip, To Lam met Gaza Peace Board members.")).toEqual(["to lam", "gaza peace board"]);
+    expect(keys("At APEC 2027, Vietnam, China and India met.")).toEqual(["at apec"]);
+    expect(keys("Hanoi  City")).toEqual([]);
+  });
+
+  it("also lists a run that opens the sentence without its first word", () => {
+    expect(keys("Leader To Lam spoke.")).toEqual(["leader to lam", "to lam"]);
+    expect(keys("At APEC, he spoke.")).toEqual(["at apec"]);
+    // Mid-sentence, the capital is the name's own.
+    expect(keys("He met Leader To Lam.")).toEqual(["leader to lam"]);
+  });
+
+  it("leaves out single words and runs longer than a name", () => {
+    expect(keys("Vietnam grows.")).toEqual([]);
+    expect(keys("The Agreement On Reciprocal Fair Balanced Trade was signed.")).toEqual([]);
   });
 });
 
@@ -51,6 +85,21 @@ describe("glossary keys", () => {
       "day",
       "bone",
     ]);
+  });
+
+  it("adds the runs that may be names after the words", () => {
+    expect(collectGlossaryKeys(["To Lam came to the G20 Summit."])).toEqual([
+      "to",
+      "lam",
+      "came",
+      "the",
+      "g20",
+      "summit",
+      "to lam",
+      "g20 summit",
+    ]);
+    expect(isNameRunKey("to lam")).toBe(true);
+    expect(isNameRunKey("to")).toBe(false);
   });
 });
 
