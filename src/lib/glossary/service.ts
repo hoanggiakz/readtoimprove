@@ -182,19 +182,21 @@ export async function loadGlossarySource(
 /**
  * Adds entries written outside this server (by a queue worker) to an article's
  * glossary, against the article as it is now: words the text no longer has
- * are dropped, and meanings it already has are kept. Null when the article is gone.
+ * are dropped, and meanings it already has are kept, unless `replace` is set
+ * (an admin asked for them again). Null when the article is gone.
  */
 export async function saveGlossaryEntries(
   articleId: string,
   generated: GlossaryEntries,
-  model: string
+  model: string,
+  { replace = false }: { replace?: boolean } = {}
 ): Promise<{ words: number; added: number; missing: number; lemmas: number } | null> {
   const source = await loadGlossarySource(articleId);
   if (!source) return null;
   const { sentences, keys, entries } = source;
   let added = 0;
   for (const key of keys) {
-    if (!entries[key] && generated[key]) {
+    if ((replace || !entries[key]) && generated[key]) {
       entries[key] = generated[key];
       added++;
     }

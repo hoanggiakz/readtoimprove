@@ -21,8 +21,8 @@ export function getWorkerToken(): string | null {
   return token;
 }
 
-/** Whether admins can hand articles to the worker: the queue is on and the worker can reach it. */
-export function isArticleQueueEnabled(): boolean {
+/** Whether admins hand work (articles, glossaries, dictionary entries) to the worker: the queue is on and the worker can reach it. */
+export function isWorkerQueueEnabled(): boolean {
   return studyDataProvider() === "queue" && getWorkerToken() !== null;
 }
 

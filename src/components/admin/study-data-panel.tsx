@@ -1,13 +1,15 @@
 "use client";
 
 import React from "react";
-import { BookA, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Bot, BookA, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import {
   generateGlossaryAction,
   generateLexemesAction,
   getStudyDataStatusAction,
+  queueGlossaryAction,
+  queueLexemesAction,
+  type StudyDataView,
 } from "@/lib/actions/study-data";
-import type { StudyDataStatus } from "@/lib/glossary/service";
 
 interface StudyDataPanelProps {
   articleId: string;
@@ -15,8 +17,11 @@ interface StudyDataPanelProps {
 
 type Job = null | "glossary" | "lexemes";
 
+/** How often the panel looks again while Muse still has work for this article. */
+const QUEUE_POLL_MS = 30_000;
+
 export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
-  const [status, setStatus] = React.useState<StudyDataStatus | null>(null);
+  const [status, setStatus] = React.useState<StudyDataView | null>(null);
   const [job, setJob] = React.useState<Job>(null);
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -85,13 +90,43 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
     };
   }, []);
 
+  /** Hands the work to Muse through the job queue instead of calling the AI from this server. */
+  const sendToMuse = React.useCallback(
+    async (what: "glossary" | "lexemes", force = false) => {
+      setJob(what);
+      setError(null);
+      setMessage(null);
+      try {
+        const result = what === "glossary" ? await queueGlossaryAction(articleId, { force }) : await queueLexemesAction(articleId);
+        if (result.success && result.data) setMessage(result.data.message);
+        else setError(result.error ?? "Không gửi được việc cho Muse.");
+      } catch {
+        setError("Đã xảy ra lỗi kết nối. Vui lòng thử lại.");
+      } finally {
+        setJob(null);
+        await refresh();
+      }
+    },
+    [articleId, refresh]
+  );
+
   React.useEffect(() => {
     void (async () => {
       await refresh();
     })();
   }, [refresh]);
 
+  const queue = status?.queue ?? null;
+  const museWaiting = queue !== null && queue.glossaryJobs + queue.lexemeJobs > 0;
+  React.useEffect(() => {
+    if (!museWaiting) return;
+    const timer = window.setInterval(() => void refresh(), QUEUE_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [museWaiting, refresh]);
+
   const busy = job !== null;
+  const glossaryQueued = (queue?.glossaryJobs ?? 0) > 0;
+  const GlossaryIcon = queue ? Bot : Sparkles;
   const buttonClass =
     "inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -105,7 +140,7 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
         {busy && (
           <span className="inline-flex items-center gap-1.5 text-xs text-sky-300">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {job === "glossary" ? "Đang tạo bảng tra…" : "Đang soạn từ điển…"}
+            {queue ? "Đang gửi cho Muse…" : job === "glossary" ? "Đang tạo bảng tra…" : "Đang soạn từ điển…"}
           </span>
         )}
       </div>
@@ -126,36 +161,65 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
             Còn thiếu mục từ điển:{" "}
             <span className={status.missingLexemes > 0 ? "text-amber-400" : "text-emerald-400"}>{status.missingLexemes}</span>
           </li>
+          {queue && (
+            <li className="sm:col-span-2">
+              Hàng đợi Muse:{" "}
+              {museWaiting ? (
+                <span className="text-sky-300">
+                  {[
+                    queue.glossaryJobs > 0 && (queue.glossaryClaimed ? "Muse đang viết bảng tra" : "bảng tra đang chờ"),
+                    queue.lexemeJobs > 0 && `${queue.lexemeJobs} job từ điển đang chờ`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              ) : (
+                <span className="text-slate-500">không có việc nào đang chờ</span>
+              )}
+            </li>
+          )}
         </ul>
       ) : (
         <p className="text-xs text-slate-500">Đang đọc trạng thái…</p>
       )}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass} disabled={busy || !status} onClick={() => void makeGlossary(false)}>
-          <Sparkles className="h-3.5 w-3.5" />
-          {status?.hasGlossary ? "Cập nhật bảng tra" : "Tạo bảng tra từ"}
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={busy || !status || glossaryQueued}
+          onClick={() => void (queue ? sendToMuse("glossary") : makeGlossary(false))}
+        >
+          <GlossaryIcon className="h-3.5 w-3.5" />
+          {queue ? "Nhờ Muse " : ""}
+          {status?.hasGlossary ? (queue ? "cập nhật bảng tra" : "Cập nhật bảng tra") : queue ? "tạo bảng tra" : "Tạo bảng tra từ"}
         </button>
         <button
           type="button"
           className={buttonClass}
           disabled={busy || !status?.missingLexemes}
-          onClick={() => void fillDictionary()}
+          onClick={() => void (queue ? sendToMuse("lexemes") : fillDictionary())}
         >
           <BookA className="h-3.5 w-3.5" />
-          Soạn từ điển cho {status?.missingLexemes ?? 0} từ
+          {queue ? "Nhờ Muse soạn" : "Soạn"} từ điển cho {status?.missingLexemes ?? 0} từ
         </button>
         {status?.hasGlossary && (
           <button
             type="button"
             className={buttonClass}
-            disabled={busy}
+            disabled={busy || glossaryQueued}
             onClick={() => {
-              if (window.confirm("Soạn lại nghĩa cho mọi từ trong bài? Việc này dùng thêm quota AI.")) void makeGlossary(true);
+              if (queue) {
+                if (window.confirm("Nhờ Muse soạn lại nghĩa cho mọi từ trong bài? Nghĩa mới sẽ thay nghĩa cũ.")) {
+                  void sendToMuse("glossary", true);
+                }
+              } else if (window.confirm("Soạn lại nghĩa cho mọi từ trong bài? Việc này dùng thêm quota AI.")) {
+                void makeGlossary(true);
+              }
             }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Soạn lại toàn bộ
+            {queue ? "Nhờ Muse soạn lại toàn bộ" : "Soạn lại toàn bộ"}
           </button>
         )}
       </div>
@@ -167,9 +231,10 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
         </p>
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Bảng tra giúp người đọc chạm vào bất kỳ từ nào để xem nghĩa. Từ điển là nội dung của trang chi tiết từng từ. Cả
-        hai do AI (Meta Muse, dự phòng Gemini) soạn tự động: ngay khi bài được xuất bản, và mỗi giờ cho phần còn thiếu (bài cũ, câu vừa sửa, lần
-        trước hết hạn mức). Các nút ở đây chỉ để làm ngay mà không chờ.
+        Bảng tra giúp người đọc chạm vào bất kỳ từ nào để xem nghĩa. Từ điển là nội dung của trang chi tiết từng từ.{" "}
+        {queue
+          ? "Cả hai do Muse soạn qua hàng đợi, khoảng 30 phút một lượt; bài đã xuất bản được đưa vào hàng đợi tự động. Các nút ở đây dùng cho bài nháp, hoặc để đưa bài này vào hàng đợi ngay mà không chờ tới lượt."
+          : "Cả hai do AI (Meta Muse, dự phòng Gemini) soạn tự động: ngay khi bài được xuất bản, và mỗi giờ cho phần còn thiếu (bài cũ, câu vừa sửa, lần trước hết hạn mức). Các nút ở đây chỉ để làm ngay mà không chờ."}
       </p>
     </section>
   );

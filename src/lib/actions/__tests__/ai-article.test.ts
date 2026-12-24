@@ -38,7 +38,7 @@ vi.mock("@/lib/ai/generate-article", async () => {
   return { AiGenerationError, generateBilingualArticle: mockGenerate };
 });
 
-vi.mock("@/lib/ai-jobs/auth", () => ({ isArticleQueueEnabled: mockQueue.enabled }));
+vi.mock("@/lib/ai-jobs/auth", () => ({ isWorkerQueueEnabled: mockQueue.enabled }));
 vi.mock("@/lib/ai-jobs/queue", () => ({
   enqueueArticleJob: mockQueue.enqueueArticleJob,
   findOpenArticleJob: mockQueue.findOpenArticleJob,

@@ -9,6 +9,7 @@ const { mockPrisma, mockService, mockRevalidate, mockSaveArticle, mockAudit, loc
       deleteMany: vi.fn(async () => ({ count: 0 })),
       count: vi.fn(async () => 0),
       create: vi.fn(async () => ({})),
+      createMany: vi.fn(async () => ({ count: 0 })),
       findUnique: vi.fn(),
       update: vi.fn(async () => ({})),
       groupBy: vi.fn(async () => []),
@@ -47,7 +48,16 @@ vi.mock("@/lib/ai/save-article", async (importOriginal) => ({
 import { GLOSSARY_SYSTEM, LEXEME_BATCH_SIZE } from "@/lib/glossary/generate";
 import { SYSTEM_PROMPT } from "@/lib/ai/bilingual-article";
 import { SaveAbortedError } from "@/lib/ai/save-article";
-import { MAX_ATTEMPTS, claimJobs, failJob, submitResult, workerModelLabel } from "@/lib/ai-jobs/queue";
+import {
+  MAX_ATTEMPTS,
+  articleQueueStatus,
+  claimJobs,
+  enqueueGlossaryJob,
+  enqueueLexemeJobs,
+  failJob,
+  submitResult,
+  workerModelLabel,
+} from "@/lib/ai-jobs/queue";
 
 const TOKEN = "0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b";
 const later = () => new Date(Date.now() + 10 * 60_000);
@@ -411,5 +421,120 @@ describe("workerModelLabel", () => {
     expect(workerModelLabel("muse-spark-1.0")).toBe("queue:muse-spark-1.0");
     expect(workerModelLabel(undefined)).toBe("queue:worker");
     expect(workerModelLabel("x".repeat(100))).toHaveLength("queue:".length + 60);
+  });
+});
+
+describe("admin requests", () => {
+  beforeEach(() => {
+    // Drop answers queued with mockResolvedValueOnce by earlier tests and not used.
+    mockPrisma.aiJob.count.mockReset().mockResolvedValue(0);
+    mockService.missingLexemeLemmas.mockReset().mockResolvedValue([]);
+    mockService.loadGlossarySource.mockReset();
+    mockService.saveGlossaryEntries.mockReset();
+  });
+
+  const keys = Array.from({ length: 100 }, (_, i) => `word${i}`);
+  const source = (entries: Record<string, unknown> = {}) => ({ sentences: ["Words."], keys, entries, model: "muse" });
+  const created = () => mockPrisma.aiJob.create.mock.calls.map((c) => (c as unknown as [{ data: { payload: Record<string, unknown> } }])[0].data);
+
+  it("queues the first batch of missing words of an article, published or not, under the queue lock", async () => {
+    mockService.loadGlossarySource.mockResolvedValue(source({ word0: {} }));
+
+    expect(await enqueueGlossaryJob("article0001")).toEqual({ status: "queued", words: 99 });
+
+    const [job] = created();
+    expect(job).toMatchObject({ kind: "GLOSSARY", subjects: ["article0001"] });
+    expect(job.payload.words).toEqual(keys.slice(1, 81));
+    expect(job.payload.replace).toBeUndefined();
+    expect(mockService.findArticlesNeedingGlossary).not.toHaveBeenCalled();
+    const sql = (mockPrisma.$queryRaw.mock.calls[0] as unknown as [TemplateStringsArray])[0].join("?");
+    expect(sql).toContain("pg_advisory_xact_lock");
+  });
+
+  it("does not queue a second glossary job while one is open", async () => {
+    mockService.loadGlossarySource.mockResolvedValue(source());
+    mockPrisma.aiJob.count.mockResolvedValueOnce(1);
+    expect(await enqueueGlossaryJob("article0001")).toEqual({ status: "already_queued" });
+    expect(mockPrisma.aiJob.create).not.toHaveBeenCalled();
+  });
+
+  it("brings a glossary with nothing missing up to date without a job", async () => {
+    const full = Object.fromEntries(keys.map((k) => [k, {}]));
+    mockService.loadGlossarySource.mockResolvedValue(source(full));
+    expect(await enqueueGlossaryJob("article0001")).toEqual({ status: "up_to_date" });
+    expect(mockService.saveGlossaryEntries).toHaveBeenCalledWith("article0001", {}, "muse");
+    expect(mockPrisma.aiJob.create).not.toHaveBeenCalled();
+  });
+
+  it("asks every word again with force, a batch at a time, replacing the old meanings", async () => {
+    const full = Object.fromEntries(keys.map((k) => [k, {}]));
+    mockService.loadGlossarySource.mockResolvedValue(source(full));
+
+    expect(await enqueueGlossaryJob("article0001", { force: true })).toEqual({ status: "queued", words: 100 });
+    const [job] = created();
+    expect(job.payload).toMatchObject({ words: keys.slice(0, 80), replace: true, redoLater: keys.slice(80) });
+  });
+
+  it("answers not_found for an article that is gone", async () => {
+    mockService.loadGlossarySource.mockResolvedValue(null);
+    expect(await enqueueGlossaryJob("nope")).toEqual({ status: "not_found" });
+  });
+
+  it("after a rewrite batch, saves with replace and queues the rest of the rewrite", async () => {
+    const row = { ...glossaryRow, payload: { ...glossaryRow.payload, replace: true, redoLater: ["word90", "gone"] } };
+    mockPrisma.aiJob.findUnique.mockResolvedValue(held(row));
+    mockService.saveGlossaryEntries.mockResolvedValue({ words: 2, added: 2, missing: 0, lemmas: 1 });
+    mockService.loadGlossarySource.mockResolvedValue(source(Object.fromEntries(keys.map((k) => [k, {}]))));
+
+    await submitResult({ id: row.id, leaseToken: TOKEN, output: glossaryAnswer(["solar", "grows"]) });
+
+    expect(mockService.saveGlossaryEntries.mock.calls[0][3]).toEqual({ replace: true });
+    // Words the text no longer has are left out.
+    expect(created()[0].payload).toMatchObject({ words: ["word90"], replace: true });
+    expect(created()[0].payload.redoLater).toBeUndefined();
+  });
+
+  it("after a batch that saved something, queues the next missing words of the article", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue(held(glossaryRow));
+    mockService.saveGlossaryEntries.mockResolvedValue({ words: 2, added: 2, missing: 0, lemmas: 1 });
+    mockService.loadGlossarySource.mockResolvedValue(source({ word0: {} }));
+
+    await submitResult({ id: glossaryRow.id, leaseToken: TOKEN, output: glossaryAnswer(["solar", "grows"]) });
+
+    expect(created()[0].payload.words).toEqual(keys.slice(1, 81));
+  });
+
+  it("queues nothing more after a batch that saved nothing, so a skipped word cannot loop", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue(held(glossaryRow));
+    mockService.saveGlossaryEntries.mockResolvedValue({ words: 2, added: 0, missing: 0, lemmas: 1 });
+    mockService.loadGlossarySource.mockResolvedValue(source());
+
+    await submitResult({ id: glossaryRow.id, leaseToken: TOKEN, output: glossaryAnswer(["solar"]) });
+
+    expect(mockPrisma.aiJob.create).not.toHaveBeenCalled();
+  });
+
+  it("queues dictionary jobs for the article's missing lemmas that are not queued yet", async () => {
+    const lemmas = Array.from({ length: LEXEME_BATCH_SIZE + 1 }, (_, i) => `lemma${i}`);
+    mockService.missingLexemeLemmas.mockResolvedValueOnce(lemmas);
+
+    expect(await enqueueLexemeJobs("article0001")).toEqual({ lemmas: lemmas.length, jobs: 2 });
+    expect(mockService.missingLexemeLemmas).toHaveBeenCalledWith("article0001", 600, { skipQueued: true });
+    const { data } = (mockPrisma.aiJob.createMany.mock.calls[0] as unknown as [{ data: { subjects: string[] }[] }])[0];
+    expect(data.map((d) => d.subjects.length)).toEqual([LEXEME_BATCH_SIZE, 1]);
+  });
+
+  it("queues no dictionary job when every lemma is queued or written", async () => {
+    expect(await enqueueLexemeJobs("article0001")).toEqual({ lemmas: 0, jobs: 0 });
+    expect(mockPrisma.aiJob.createMany).not.toHaveBeenCalled();
+  });
+
+  it("counts the open jobs of an article", async () => {
+    lock.claimed = [
+      { kind: "GLOSSARY", status: "CLAIMED", n: BigInt(1) },
+      { kind: "LEXEME", status: "PENDING", n: BigInt(3) },
+      { kind: "LEXEME", status: "CLAIMED", n: BigInt(1) },
+    ];
+    expect(await articleQueueStatus("article0001")).toEqual({ glossaryJobs: 1, glossaryClaimed: true, lexemeJobs: 4 });
   });
 });
