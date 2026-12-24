@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AiGenerationError, type AiErrorKind } from "@/lib/ai/gemini";
-import { collectGlossaryKeys } from "@/lib/glossary/tokens";
+import { collectGlossaryKeys, isNameRunKey } from "@/lib/glossary/tokens";
 import { hasQueuedJob } from "@/lib/ai-jobs/sql";
 import { generateGlossary, generateLexemes, type LexemeDraft, type LexemeRequest } from "@/lib/glossary/generate";
 import { hasWordPage, readEntries, type GlossaryEntries, type GlossaryEntry } from "@/lib/glossary/types";
@@ -139,7 +139,21 @@ async function saveGlossary(
   return { missing, lemmas: forms.size };
 }
 
-/** An article's English sentences, its glossary keys and the entries it already has for them. */
+/**
+ * Words of the name runs, when `previous` was made before glossaries had name
+ * runs (it has no key with a space). Their meanings then may describe the name
+ * rather than the word ("to" -> "Tô (trong tên Tô Lâm)"), so they are asked again.
+ */
+function wordsToAskAgain(keys: string[], previous: GlossaryEntries): Set<string> {
+  const runs = keys.filter(isNameRunKey);
+  if (runs.length === 0 || Object.keys(previous).some(isNameRunKey)) return new Set();
+  return new Set(runs.flatMap((run) => run.split(" ")));
+}
+
+/**
+ * An article's English sentences, its glossary keys and the entries it already
+ * has for them, less those that must be asked again.
+ */
 export async function loadGlossarySource(
   articleId: string
 ): Promise<{ sentences: string[]; keys: string[]; entries: GlossaryEntries; model: string } | null> {
@@ -154,9 +168,10 @@ export async function loadGlossarySource(
   const sentences = article.sentences.map((s) => s.textEn);
   const keys = collectGlossaryKeys(sentences);
   const previous = readEntries(article.glossary?.entries);
+  const askAgain = wordsToAskAgain(keys, previous);
   const entries: GlossaryEntries = {};
   for (const key of keys) {
-    if (previous[key]) entries[key] = previous[key];
+    if (previous[key] && !askAgain.has(key)) entries[key] = previous[key];
   }
   return { sentences, keys, entries, model: article.glossary?.model ?? "" };
 }

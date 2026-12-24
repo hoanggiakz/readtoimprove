@@ -161,3 +161,37 @@ describe("saveGlossaryEntries", () => {
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 });
+
+describe("glossaries made before name runs", () => {
+  const sentences = [{ textEn: "Leader To Lam went to Hanoi." }];
+  const name = (meaningVi: string): GlossaryEntry => ({ lemma: "To", pos: "proper noun", kind: "name", ipa: null, meaningVi });
+
+  it("asks again for the words of a name, whose old meaning may describe the name", async () => {
+    mockPrisma.article.findUnique.mockResolvedValue({
+      sentences,
+      glossary: { entries: { to: name("Tô (trong tên Tô Lâm)"), lam: name("Lâm"), went: word("go"), hanoi: name("Hà Nội") }, model: "m" },
+    });
+    mockGenerateGlossary.mockResolvedValue({ entries: {}, model: "m", inputTokens: 0, outputTokens: 0 });
+
+    await buildArticleGlossary("article-1");
+
+    const asked = mockGenerateGlossary.mock.calls[0][1] as string[];
+    expect(asked).toEqual(expect.arrayContaining(["leader", "to", "lam", "leader to lam", "to lam"]));
+    expect(asked).not.toContain("went");
+    expect(asked).not.toContain("hanoi");
+  });
+
+  it("keeps them once the glossary has name runs", async () => {
+    mockPrisma.article.findUnique.mockResolvedValue({
+      sentences,
+      glossary: { entries: { to: word("to", "đến"), "to lam": name("Tô Lâm") }, model: "m" },
+    });
+    mockGenerateGlossary.mockResolvedValue({ entries: {}, model: "m", inputTokens: 0, outputTokens: 0 });
+
+    await buildArticleGlossary("article-1");
+
+    const asked = mockGenerateGlossary.mock.calls[0][1] as string[];
+    expect(asked).not.toContain("to");
+    expect(asked).not.toContain("to lam");
+  });
+});
