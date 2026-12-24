@@ -13,17 +13,21 @@ export { readEntries };
  * Changes whenever the glossary keys of a text change for the same text (a new
  * tokenizer, name runs), so every glossary is checked again and only new keys
  * go to the AI. Version 1 had no prefix; 2 added digits in words and name runs;
- * 3 asks again for the words of names (see wordsToAskAgain).
+ * 3 asks again for the words of names (see wordsToAskAgain); 4 splits currency
+ * codes from amounts (VND21.49 -> VND).
  */
-export const GLOSSARY_KEYS_VERSION = 3;
+export const GLOSSARY_KEYS_VERSION = 4;
+
+/** First version whose glossaries give the words of names their own meaning. */
+const NAME_WORDS_VERSION = 3;
 
 /**
  * Identifies the English text a glossary was made from, and how its keys were
  * found. Keep in step with the SQL in findArticlesNeedingGlossary.
  */
-export function hashSentences(sentences: string[]): string {
+export function hashSentences(sentences: string[], version = GLOSSARY_KEYS_VERSION): string {
   return createHash("sha256")
-    .update(`v${GLOSSARY_KEYS_VERSION}\n${sentences.join("\n")}`)
+    .update(`v${version}\n${sentences.join("\n")}`)
     .digest("hex")
     .slice(0, 32);
 }
@@ -142,13 +146,16 @@ async function saveGlossary(
 
 /**
  * Words of the name runs, when the glossary was not made from this text by
- * this version: an older version may have given a word the meaning of the name
- * it sits in ("to" -> "Tô (trong tên Tô Lâm)"), and an edit may have moved it
- * in or out of a name. Once saved by this version, the glossary keeps them.
+ * NAME_WORDS_VERSION or later: an older version may have given a word the
+ * meaning of the name it sits in ("to" -> "Tô (trong tên Tô Lâm)"), and an edit
+ * may have moved it in or out of a name. Once saved by such a version, the
+ * glossary keeps them.
  */
 function wordsToAskAgain(keys: string[], storedHash: string | undefined, sentences: string[]): Set<string> {
-  if (storedHash === undefined || storedHash.replace(PARTIAL_HASH_PREFIX, "") === hashSentences(sentences)) {
-    return new Set();
+  if (storedHash === undefined) return new Set();
+  const hash = storedHash.replace(PARTIAL_HASH_PREFIX, "");
+  for (let version = NAME_WORDS_VERSION; version <= GLOSSARY_KEYS_VERSION; version++) {
+    if (hash === hashSentences(sentences, version)) return new Set();
   }
   return new Set(keys.filter(isNameRunKey).flatMap((run) => run.split(" ")));
 }

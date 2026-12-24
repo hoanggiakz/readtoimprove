@@ -35,6 +35,24 @@ describe("tokenize", () => {
     expect(words).toEqual(["The", "G20", "met", "in", "about", "COVID-19", "and", "B2", "levels"]);
   });
 
+  it("keeps only the currency code of an amount as a word, so VND21.49 does not become VND21", () => {
+    const text = "Credit hit VND21.49 quadrillion, or US$826.5 billion, and USD500 more; G20 and B2 stay whole.";
+    const tokens = tokenize(text);
+    expect(tokens.filter((t) => t.isWord).map((t) => t.text)).toEqual([
+      "Credit", "hit", "VND", "quadrillion", "or", "US", "billion", "and", "USD", "more", "G20", "and", "B2", "stay", "whole",
+    ]);
+    expect(tokens.find((t) => t.text.startsWith("21.49"))).toEqual({ text: "21.49 ", start: 14, isWord: false });
+    expect(tokens.map((t) => t.text).join("")).toBe(text);
+    for (const token of tokens) expect(text.slice(token.start, token.start + token.text.length)).toBe(token.text);
+    // Text between words is one token, never two in a row.
+    tokens.slice(1).forEach((t, i) => expect(t.isWord || tokens[i].isWord).toBe(true));
+  });
+
+  it("leaves a lower-case or unknown code with its digits", () => {
+    const words = tokenize("vnd21 and ABC21 and VNDX2").filter((t) => t.isWord).map((t) => t.text);
+    expect(words).toEqual(["vnd21", "and", "ABC21", "and", "VNDX2"]);
+  });
+
   it("returns nothing for empty text and a single non-word token for symbols", () => {
     expect(tokenize("")).toEqual([]);
     expect(tokenize("— 100%")).toEqual([{ text: "— 100%", start: 0, isWord: false }]);
