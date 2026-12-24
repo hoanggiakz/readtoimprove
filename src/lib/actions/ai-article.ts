@@ -12,7 +12,7 @@ import {
   toParagraphs,
   type AiArticlePreview,
 } from "@/lib/ai/save-article";
-import { isArticleQueueEnabled } from "@/lib/ai-jobs/auth";
+import { isWorkerQueueEnabled } from "@/lib/ai-jobs/auth";
 import { enqueueArticleJob, findOpenArticleJob, listArticleJobs, type QueuedArticle } from "@/lib/ai-jobs/queue";
 import { fetchSourceArticle, SourceFetchError, type SourceArticle } from "@/lib/source-article";
 import { aiArticleRequestSchema, sourceLinkSchema } from "@/validations/ai-article";
@@ -191,7 +191,7 @@ export type QueueArticleResult = ActionResult<{ jobId: string }> & {
  */
 export async function queueAiArticleAction(rawInput: unknown): Promise<QueueArticleResult> {
   const admin = await requireAdmin();
-  if (!isArticleQueueEnabled()) {
+  if (!isWorkerQueueEnabled()) {
     return {
       success: false,
       error: "Hàng đợi Muse chưa bật: cần STUDY_DATA_AI=queue và AI_WORKER_TOKEN trên máy chủ.",

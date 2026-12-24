@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mockStatus, mockRevalidate } = vi.hoisted(
+const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mockStatus, mockRevalidate, mockQueue } = vi.hoisted(
   () => ({
     mockRequireAdmin: vi.fn(),
     mockLogAudit: vi.fn(),
@@ -10,6 +10,12 @@ const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mock
     mockFill: vi.fn(),
     mockStatus: vi.fn(),
     mockRevalidate: vi.fn(),
+    mockQueue: {
+      enabled: vi.fn(() => false),
+      status: vi.fn(),
+      glossary: vi.fn(),
+      lexemes: vi.fn(),
+    },
   })
 );
 
@@ -21,8 +27,20 @@ vi.mock("@/lib/glossary/service", () => ({
   fillMissingLexemes: mockFill,
   getStudyDataStatus: mockStatus,
 }));
+vi.mock("@/lib/ai-jobs/auth", () => ({ isWorkerQueueEnabled: mockQueue.enabled }));
+vi.mock("@/lib/ai-jobs/queue", () => ({
+  articleQueueStatus: mockQueue.status,
+  enqueueGlossaryJob: mockQueue.glossary,
+  enqueueLexemeJobs: mockQueue.lexemes,
+}));
 
-import { generateGlossaryAction, generateLexemesAction, getStudyDataStatusAction } from "@/lib/actions/study-data";
+import {
+  generateGlossaryAction,
+  generateLexemesAction,
+  getStudyDataStatusAction,
+  queueGlossaryAction,
+  queueLexemesAction,
+} from "@/lib/actions/study-data";
 import { AiGenerationError } from "@/lib/ai/gemini";
 
 const ID = "cmxx68kch000dl508xtx07fp8";
@@ -102,5 +120,74 @@ describe("study data actions", () => {
     mockFill.mockResolvedValue({ created: 0, remaining: 0 });
     await generateLexemesAction(ID);
     expect(mockRevalidate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("study data through Muse's queue", () => {
+  beforeEach(() => {
+    mockQueue.enabled.mockReturnValue(true);
+    mockQueue.status.mockResolvedValue({ glossaryJobs: 1, glossaryClaimed: false, lexemeJobs: 2 });
+    mockQueue.glossary.mockResolvedValue({ status: "queued", words: 245 });
+    mockQueue.lexemes.mockResolvedValue({ lemmas: 30, jobs: 3 });
+  });
+
+  it("add the queued jobs to the status, and nothing when the queue is off", async () => {
+    expect(await getStudyDataStatusAction(ID)).toEqual({
+      success: true,
+      data: { hasGlossary: true, queue: { glossaryJobs: 1, glossaryClaimed: false, lexemeJobs: 2 } },
+    });
+    mockQueue.enabled.mockReturnValue(false);
+    mockQueue.status.mockClear();
+    expect(await getStudyDataStatusAction(ID)).toEqual({ success: true, data: { hasGlossary: true, queue: null } });
+    expect(mockQueue.status).not.toHaveBeenCalled();
+  });
+
+  it("queue the glossary instead of calling the AI, and record it", async () => {
+    const result = await queueGlossaryAction(ID, { force: true });
+    expect(result.success).toBe(true);
+    expect(result.data?.message).toContain("245 từ");
+    expect(mockQueue.glossary).toHaveBeenCalledWith(ID, { force: true });
+    expect(mockBuild).not.toHaveBeenCalled();
+    expect(mockRateLimit).toHaveBeenCalledWith("ai-queue:admin-1", 60, 3600);
+    expect(mockLogAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "ARTICLE_GLOSSARY_QUEUED", entityId: ID, details: { words: 245, force: true } })
+    );
+  });
+
+  it("explain a glossary that is already queued or already complete", async () => {
+    mockQueue.glossary.mockResolvedValueOnce({ status: "already_queued" });
+    expect((await queueGlossaryAction(ID)).error).toContain("đang chờ Muse");
+    mockQueue.glossary.mockResolvedValueOnce({ status: "up_to_date" });
+    expect((await queueGlossaryAction(ID)).data?.message).toContain("đã có nghĩa");
+    mockQueue.glossary.mockResolvedValueOnce({ status: "not_found" });
+    expect((await queueGlossaryAction(ID)).error).toBe("Không tìm thấy bài viết.");
+    expect(mockLogAudit).not.toHaveBeenCalled();
+  });
+
+  it("queue the dictionary entries and say when there is nothing to queue", async () => {
+    expect((await queueLexemesAction(ID)).data?.message).toContain("30 từ (3 job)");
+    expect(mockFill).not.toHaveBeenCalled();
+    expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "LEXEMES_QUEUED" }));
+
+    mockQueue.lexemes.mockResolvedValueOnce({ lemmas: 0, jobs: 0 });
+    expect((await queueLexemesAction(ID)).data?.message).toContain("đã nằm trong hàng đợi");
+  });
+
+  it("refuse when the queue is off, the id is bad or the admin asks too often", async () => {
+    mockQueue.enabled.mockReturnValue(false);
+    expect((await queueGlossaryAction(ID)).error).toContain("chưa bật");
+    expect((await queueLexemesAction(ID)).error).toContain("chưa bật");
+    mockQueue.enabled.mockReturnValue(true);
+    expect(await queueGlossaryAction("../x")).toEqual({ success: false, error: "Mã bài viết không hợp lệ." });
+    mockRateLimit.mockResolvedValue({ success: false });
+    expect((await queueLexemesAction(ID)).success).toBe(false);
+    expect(mockQueue.glossary).not.toHaveBeenCalled();
+    expect(mockQueue.lexemes).not.toHaveBeenCalled();
+  });
+
+  it("stop at the admin check", async () => {
+    mockRequireAdmin.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
+    await expect(queueGlossaryAction(ID)).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(queueLexemesAction(ID)).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });

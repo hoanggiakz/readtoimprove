@@ -55,7 +55,15 @@ const WORKER_KIND: Record<AiJobKindName, WorkerJobKind> = { GLOSSARY: "glossary"
 /** Claim order: an admin waits for an article; glossaries come before the dictionary work made from them. */
 const KIND_RANK: Record<AiJobKindName, number> = { ARTICLE: 0, GLOSSARY: 1, LEXEME: 2 };
 
-const glossaryPayloadSchema = z.object({ articleId: z.string(), words: z.array(z.string()), input: z.string() });
+const glossaryPayloadSchema = z.object({
+  articleId: z.string(),
+  words: z.array(z.string()),
+  input: z.string(),
+  /** An admin asked for these words again: the answers replace the meanings they have. */
+  replace: z.boolean().optional(),
+  /** Words of that rewrite still to ask once this job is done. */
+  redoLater: z.array(z.string()).optional(),
+});
 const lexemePayloadSchema = z.object({ lemmas: z.array(z.string()), input: z.string() });
 const articlePayloadSchema = z.object({
   adminId: z.string(),
@@ -159,6 +167,63 @@ async function deleteOldJobs(now: Date): Promise<void> {
 }
 
 type Tx = Prisma.TransactionClient;
+type GlossarySource = NonNullable<Awaited<ReturnType<typeof loadGlossarySource>>>;
+
+/**
+ * The next glossary job of an article: words of a rewrite (`redo`) while any
+ * are left, then words with no meaning yet. Null when nothing is left to ask.
+ */
+function glossaryJobPayload(articleId: string, source: GlossarySource, redo?: string[]): GlossaryPayload | null {
+  if (redo) {
+    const keys = new Set(source.keys);
+    const left = redo.filter((k) => keys.has(k));
+    if (left.length > 0) {
+      const words = left.slice(0, GLOSSARY_BATCH_SIZE);
+      const later = left.slice(GLOSSARY_BATCH_SIZE);
+      return {
+        articleId,
+        words,
+        input: glossaryPrompt(source.sentences, words),
+        replace: true,
+        ...(later.length > 0 ? { redoLater: later } : {}),
+      };
+    }
+  }
+  const words = source.keys.filter((k) => !source.entries[k]).slice(0, GLOSSARY_BATCH_SIZE);
+  return words.length > 0 ? { articleId, words, input: glossaryPrompt(source.sentences, words) } : null;
+}
+
+function hasOpenGlossaryJob(tx: Tx, articleId: string): Promise<boolean> {
+  return tx.aiJob
+    .count({ where: { kind: "GLOSSARY", status: { in: ["PENDING", "CLAIMED"] }, subjects: { has: articleId } } })
+    .then((n) => n > 0);
+}
+
+/** Runs `work` while no claim can fill the queue, so two jobs never ask for the same thing. */
+function withQueueLock<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(${TOP_UP_LOCK_KEY})`;
+      return work(tx);
+    },
+    { timeout: 30_000, maxWait: 10_000 }
+  );
+}
+
+/**
+ * Queues the next glossary job of one article, unless it already has one
+ * waiting or being written (two answers must never race for one glossary).
+ */
+async function queueNextGlossaryJob(articleId: string, redo?: string[]): Promise<"open" | "nothing" | GlossaryPayload> {
+  return withQueueLock(async (tx) => {
+    if (await hasOpenGlossaryJob(tx, articleId)) return "open";
+    const source = await loadGlossarySource(articleId);
+    const payload = source ? glossaryJobPayload(articleId, source, redo) : null;
+    if (!payload) return "nothing";
+    await tx.aiJob.create({ data: { kind: "GLOSSARY", subjects: [articleId], payload } });
+    return payload;
+  });
+}
 
 /**
  * Glossary jobs for published articles whose glossary misses words, one job
@@ -173,12 +238,11 @@ async function topUpGlossaryJobs(tx: Tx, want: number): Promise<void> {
   for (const articleId of articleIds) {
     const source = await loadGlossarySource(articleId);
     if (!source) continue;
-    const words = source.keys.filter((k) => !source.entries[k]).slice(0, GLOSSARY_BATCH_SIZE);
-    if (words.length === 0) {
+    const payload = glossaryJobPayload(articleId, source);
+    if (!payload) {
       await saveGlossaryEntries(articleId, {}, source.model);
       continue;
     }
-    const payload: GlossaryPayload = { articleId, words, input: glossaryPrompt(source.sentences, words) };
     await tx.aiJob.create({ data: { kind: "GLOSSARY", subjects: [articleId], payload } });
   }
 }
@@ -317,13 +381,15 @@ export async function submitResult({
   let saved = 0;
   let missing: string[] = [];
   let discarded = false;
+  let glossary: GlossaryPayload | null = null;
   if (job.kind === "GLOSSARY") {
     const parsed = glossaryBatchSchema.safeParse(output);
     if (!parsed.success) return { status: "invalid", issues: toIssues(parsed.error) };
     const payload = glossaryPayloadSchema.parse(job.payload);
+    glossary = payload;
     const entries = toGlossaryEntries(parsed.data, payload.words);
     if (Object.keys(entries).length === 0) return invalid("Không có mục nào khớp với các từ trong expected.", "output.entries");
-    const result = await saveGlossaryEntries(payload.articleId, entries, label);
+    const result = await saveGlossaryEntries(payload.articleId, entries, label, { replace: payload.replace === true });
     discarded = result === null;
     saved = result?.added ?? 0;
     missing = payload.words.filter((w) => !entries[w]);
@@ -350,6 +416,16 @@ export async function submitResult({
     },
   });
   if (saved > 0) revalidatePublicContent();
+  // The rest of the article comes next, drafts included (the claim's own top-up
+  // only looks at published articles). Only after progress, so an answer that
+  // keeps skipping a word cannot loop.
+  if (glossary && !discarded && (saved > 0 || glossary.redoLater)) {
+    try {
+      await queueNextGlossaryJob(glossary.articleId, glossary.redoLater);
+    } catch (error) {
+      console.error("[ai-jobs] Could not queue the next glossary job:", error);
+    }
+  }
   return { status: "done", saved, missing, discarded };
 }
 
@@ -459,6 +535,80 @@ export async function queueStats(): Promise<Record<WorkerJobKind, Record<string,
   const stats: Record<WorkerJobKind, Record<string, number>> = { glossary: {}, lexeme: {}, article: {} };
   for (const row of rows) stats[WORKER_KIND[row.kind]][row.status.toLowerCase()] = row._count._all;
   return stats;
+}
+
+export type GlossaryEnqueueOutcome =
+  | { status: "queued"; words: number }
+  | { status: "already_queued" }
+  | { status: "up_to_date" }
+  | { status: "not_found" };
+
+/**
+ * Queues the glossary of one article an admin asked for, published or not.
+ * With `force`, every word is asked again and the answers replace the
+ * meanings it has; the jobs follow one another, a batch at a time.
+ */
+export async function enqueueGlossaryJob(articleId: string, { force = false }: { force?: boolean } = {}): Promise<GlossaryEnqueueOutcome> {
+  const source = await loadGlossarySource(articleId);
+  if (!source) return { status: "not_found" };
+  const outcome = await queueNextGlossaryJob(articleId, force ? source.keys : undefined);
+  if (outcome === "open") return { status: "already_queued" };
+  if (outcome === "nothing") {
+    // Nothing to ask: still mark the glossary as made from today's text.
+    await saveGlossaryEntries(articleId, {}, source.model);
+    return { status: "up_to_date" };
+  }
+  const words = force ? source.keys.length : source.keys.filter((k) => !source.entries[k]).length;
+  return { status: "queued", words };
+}
+
+/** Lemmas one admin request may queue at most. */
+const MAX_LEMMAS_PER_REQUEST = 600;
+
+/** Queues dictionary entries for the article's words that have none and are not queued yet. */
+export async function enqueueLexemeJobs(articleId: string): Promise<{ lemmas: number; jobs: number }> {
+  return withQueueLock(async (tx) => {
+    const lemmas = await missingLexemeLemmas(articleId, MAX_LEMMAS_PER_REQUEST, { skipQueued: true });
+    if (lemmas.length === 0) return { lemmas: 0, jobs: 0 };
+    const senses = await seenSenses(lemmas);
+    const data: Prisma.AiJobCreateManyInput[] = [];
+    for (let i = 0; i < lemmas.length; i += LEXEME_BATCH_SIZE) {
+      const batch = lemmas.slice(i, i + LEXEME_BATCH_SIZE);
+      const payload: LexemePayload = {
+        lemmas: batch,
+        input: lexemePrompt(batch.map((lemma) => ({ lemma, seen: senses.get(lemma) ?? [] }))),
+      };
+      data.push({ kind: "LEXEME", subjects: batch, payload });
+    }
+    await tx.aiJob.createMany({ data });
+    return { lemmas: lemmas.length, jobs: data.length };
+  });
+}
+
+/** Jobs still waiting or being written for one article: its glossary, and dictionary entries of its words. */
+export interface ArticleQueueStatus {
+  glossaryJobs: number;
+  /** The worker is writing the glossary right now. */
+  glossaryClaimed: boolean;
+  lexemeJobs: number;
+}
+
+export async function articleQueueStatus(articleId: string): Promise<ArticleQueueStatus> {
+  const rows = await prisma.$queryRaw<{ kind: string; status: string; n: bigint }[]>`
+    SELECT j."kind"::text AS kind, j."status"::text AS status, COUNT(*) AS n
+    FROM "AiJob" j
+    WHERE j."status" IN ('PENDING', 'CLAIMED')
+      AND ((j."kind" = 'GLOSSARY' AND ${articleId} = ANY(j."subjects"))
+        OR (j."kind" = 'LEXEME'
+            AND j."subjects" && ARRAY(SELECT al."lemma" FROM "ArticleLemma" al WHERE al."articleId" = ${articleId})))
+    GROUP BY 1, 2`;
+  const count = (kind: string, status?: string) =>
+    rows.filter((r) => r.kind === kind && (!status || r.status === status)).reduce((sum, r) => sum + Number(r.n), 0);
+  return {
+    glossaryJobs: count("GLOSSARY"),
+    glossaryClaimed: count("GLOSSARY", "CLAIMED") > 0,
+    lexemeJobs: count("LEXEME"),
+  };
 }
 
 /** Queues an article an admin asked for. The prompt is built now, with today's categories. */

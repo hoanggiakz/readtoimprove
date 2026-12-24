@@ -14,6 +14,8 @@ import {
   type StudyDataStatus,
 } from "@/lib/glossary/service";
 import type { ActionResult } from "@/lib/actions/admin";
+import { isWorkerQueueEnabled } from "@/lib/ai-jobs/auth";
+import { articleQueueStatus, enqueueGlossaryJob, enqueueLexemeJobs, type ArticleQueueStatus } from "@/lib/ai-jobs/queue";
 
 /** Glossary builds per admin per hour; one is a few Gemini requests. */
 const GLOSSARY_BUILDS_PER_HOUR = 30;
@@ -30,12 +32,19 @@ function aiError(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function getStudyDataStatusAction(articleId: unknown): Promise<ActionResult<StudyDataStatus>> {
+/** The study data of an article, and, when Muse writes it, the jobs still waiting for it. */
+export type StudyDataView = StudyDataStatus & { queue: ArticleQueueStatus | null };
+
+export async function getStudyDataStatusAction(articleId: unknown): Promise<ActionResult<StudyDataView>> {
   await requireAdmin();
   const id = articleIdSchema.safeParse(articleId);
   if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
   try {
-    return { success: true, data: await getStudyDataStatus(id.data) };
+    const [status, queue] = await Promise.all([
+      getStudyDataStatus(id.data),
+      isWorkerQueueEnabled() ? articleQueueStatus(id.data) : Promise.resolve(null),
+    ]);
+    return { success: true, data: { ...status, queue } };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : "Không đọc được trạng thái bảng tra." };
   }
@@ -102,4 +111,89 @@ export async function generateLexemesAction(articleId: unknown): Promise<ActionR
     revalidatePublicContent();
   }
   return { success: true, data: result };
+}
+
+/** Requests to Muse per admin per hour; each one only adds jobs to the queue. */
+const QUEUE_REQUESTS_PER_HOUR = 60;
+
+const QUEUE_OFF = "Hàng đợi Muse chưa bật: cần STUDY_DATA_AI=queue và AI_WORKER_TOKEN trên máy chủ.";
+
+/** Hands the glossary of one article to Muse through the job queue. */
+export async function queueGlossaryAction(
+  articleId: unknown,
+  options?: { force?: boolean }
+): Promise<ActionResult<{ message: string }>> {
+  const admin = await requireAdmin();
+  const id = articleIdSchema.safeParse(articleId);
+  if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
+  if (!isWorkerQueueEnabled()) return { success: false, error: QUEUE_OFF };
+
+  const limit = await rateLimit(`ai-queue:${admin.id}`, QUEUE_REQUESTS_PER_HOUR, 60 * 60);
+  if (!limit.success) return { success: false, error: "Bạn đã gửi quá nhiều yêu cầu trong một giờ qua. Vui lòng thử lại sau." };
+
+  const force = options?.force === true;
+  let outcome;
+  try {
+    outcome = await enqueueGlossaryJob(id.data, { force });
+  } catch (error) {
+    console.error("Could not queue the glossary:", error);
+    return { success: false, error: "Không gửi được việc cho Muse. Vui lòng thử lại." };
+  }
+
+  switch (outcome.status) {
+    case "not_found":
+      return { success: false, error: "Không tìm thấy bài viết." };
+    case "already_queued":
+      return { success: false, error: "Bảng tra của bài này đang chờ Muse viết. Muse làm xong đợt này sẽ tự làm tiếp phần còn lại." };
+    case "up_to_date":
+      return { success: true, data: { message: "Mọi từ trong bài đã có nghĩa, không cần gửi cho Muse." } };
+  }
+
+  await logAudit({
+    userId: admin.id,
+    action: "ARTICLE_GLOSSARY_QUEUED",
+    entity: "Article",
+    entityId: id.data,
+    details: { words: outcome.words, force },
+  });
+  return {
+    success: true,
+    data: {
+      message: `Đã gửi ${outcome.words} từ cho Muse${force ? " để soạn lại" : ""}. Muse sẽ làm ở lượt chạy tới (khoảng 30 phút một lượt), mỗi đợt tối đa 80 từ.`,
+    },
+  };
+}
+
+/** Hands the missing dictionary entries of an article's words to Muse through the job queue. */
+export async function queueLexemesAction(articleId: unknown): Promise<ActionResult<{ message: string }>> {
+  const admin = await requireAdmin();
+  const id = articleIdSchema.safeParse(articleId);
+  if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
+  if (!isWorkerQueueEnabled()) return { success: false, error: QUEUE_OFF };
+
+  const limit = await rateLimit(`ai-queue:${admin.id}`, QUEUE_REQUESTS_PER_HOUR, 60 * 60);
+  if (!limit.success) return { success: false, error: "Bạn đã gửi quá nhiều yêu cầu trong một giờ qua. Vui lòng thử lại sau." };
+
+  let queued;
+  try {
+    queued = await enqueueLexemeJobs(id.data);
+  } catch (error) {
+    console.error("Could not queue the dictionary entries:", error);
+    return { success: false, error: "Không gửi được việc cho Muse. Vui lòng thử lại." };
+  }
+  if (queued.lemmas === 0) {
+    return { success: true, data: { message: "Các từ còn thiếu đều đã nằm trong hàng đợi của Muse." } };
+  }
+
+  await logAudit({
+    userId: admin.id,
+    action: "LEXEMES_QUEUED",
+    entity: "Article",
+    entityId: id.data,
+    details: { ...queued },
+  });
+  return {
+    success: true,
+    data: { message: `Đã gửi ${queued.lemmas} từ (${queued.jobs} job) cho Muse soạn từ điển. Muse sẽ làm ở lượt chạy tới.` },
+  };
 }
