@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/security";
 import { isAiConfigured } from "@/lib/ai/generate-article";
 import { AiArticleGenerator } from "@/components/admin/ai-article-generator";
+import { isArticleQueueEnabled } from "@/lib/ai-jobs/auth";
 
 // The server action posts to this route, and a generation can take a few
 // minutes, so allow the function to run longer than the default. Must stay
@@ -21,7 +22,7 @@ export default async function GenerateArticlePage() {
         </p>
       </div>
 
-      <AiArticleGenerator aiConfigured={isAiConfigured()} />
+      <AiArticleGenerator aiConfigured={isAiConfigured()} queueEnabled={isArticleQueueEnabled()} />
     </div>
   );
 }

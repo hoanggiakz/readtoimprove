@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
   if ("response" in read) return read.response;
   const input = claimSchema.safeParse(read.body);
   if (!input.success) {
-    return workerError(400, "INVALID_REQUEST", `limit must be 1-${MAX_CLAIM}; kinds may hold "glossary" and "lexeme".`);
+    return workerError(400, "INVALID_REQUEST", `limit must be 1-${MAX_CLAIM}; kinds may hold "glossary", "lexeme" and "article".`);
   }
 
   try {

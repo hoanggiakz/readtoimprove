@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockPrisma, mockService, mockRevalidate, lock } = vi.hoisted(() => {
+const { mockPrisma, mockService, mockRevalidate, mockSaveArticle, mockAudit, lock } = vi.hoisted(() => {
   const lock = { locked: true, claimed: [] as unknown[] };
   const mockPrisma = {
     aiJob: {
@@ -10,8 +10,10 @@ const { mockPrisma, mockService, mockRevalidate, lock } = vi.hoisted(() => {
       count: vi.fn(async () => 0),
       create: vi.fn(async () => ({})),
       findUnique: vi.fn(),
+      update: vi.fn(async () => ({})),
       groupBy: vi.fn(async () => []),
     },
+    category: { findMany: vi.fn(async () => [{ id: "cat1", slug: "economy", nameEn: "Economy", nameVi: "Kinh tế" }]) },
     $queryRaw: vi.fn(async (strings: TemplateStringsArray) =>
       strings.join("?").includes("pg_try_advisory_xact_lock") ? [{ locked: lock.locked }] : lock.claimed
     ),
@@ -29,13 +31,22 @@ const { mockPrisma, mockService, mockRevalidate, lock } = vi.hoisted(() => {
       seenSenses: vi.fn(async () => new Map()),
     },
     mockRevalidate: vi.fn(),
+    mockSaveArticle: vi.fn(),
+    mockAudit: vi.fn(async () => undefined),
   };
 });
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/glossary/service", () => mockService);
 vi.mock("@/lib/public-cache", () => ({ revalidatePublicContent: mockRevalidate }));
+vi.mock("@/lib/security", () => ({ logAudit: mockAudit }));
+vi.mock("@/lib/ai/save-article", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/save-article")>()),
+  saveArticleDraft: mockSaveArticle,
+}));
 
 import { GLOSSARY_SYSTEM, LEXEME_BATCH_SIZE } from "@/lib/glossary/generate";
+import { SYSTEM_PROMPT } from "@/lib/ai/bilingual-article";
+import { SaveAbortedError } from "@/lib/ai/save-article";
 import { MAX_ATTEMPTS, claimJobs, failJob, submitResult, workerModelLabel } from "@/lib/ai-jobs/queue";
 
 const TOKEN = "0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -57,7 +68,19 @@ const lexemeRow = {
   leaseUntil: later(),
   attempts: 1,
 };
-const held = (row: typeof glossaryRow | typeof lexemeRow, extra = {}) => ({
+const articleRow = {
+  id: "job0000000003",
+  kind: "ARTICLE",
+  payload: {
+    adminId: "admin-1",
+    request: { sourceName: "Vietnamnet", sourceUrl: "https://vietnamnet.vn/en/credit.html", targetLevel: "B2" },
+    input: "Target level: B2\n<source_article>\nCredit grew 15.5%.\n</source_article>",
+  },
+  leaseToken: TOKEN,
+  leaseUntil: later(),
+  attempts: 1,
+};
+const held = (row: typeof glossaryRow | typeof lexemeRow | typeof articleRow, extra = {}) => ({
   ...row,
   status: "CLAIMED",
   ...extra,
@@ -262,6 +285,96 @@ describe("submitResult", () => {
     const [drafts, label] = mockService.saveLexemeDrafts.mock.calls[0] as unknown as [{ lemma: string }[], string];
     expect(drafts.map((d) => d.lemma)).toEqual(["grow"]);
     expect(label).toBe("queue:muse-spark");
+  });
+});
+
+describe("article jobs", () => {
+  const article = {
+    titleEn: "Credit Growth Reaches 15.5%",
+    titleVi: "Tăng trưởng tín dụng đạt 15,5%",
+    excerptEn: "Bank lending keeps rising.",
+    excerptVi: "Cho vay ngân hàng tiếp tục tăng.",
+    cefrLevel: "B2",
+    categorySlugs: ["economy", "unknown"],
+    sentences: [
+      { textEn: "Credit growth reached 15.5 percent.", textVi: "Tăng trưởng tín dụng đạt 15,5%.", startsParagraph: true },
+    ],
+    vocabulary: [
+      {
+        sentenceIndex: 0,
+        word: "growth",
+        lemma: "growth",
+        ipa: "/ɡroʊθ/",
+        pos: "noun",
+        meaningVi: "sự tăng trưởng",
+        cefrLevel: "B1",
+        exampleEn: "Growth slowed.",
+        exampleVi: "Tăng trưởng chậm lại.",
+      },
+    ],
+  };
+
+  it("are handed out first, with Gemini's article prompt and nothing to list in expected, and never made by the queue", async () => {
+    lock.claimed = [glossaryRow, articleRow];
+
+    const jobs = await claimJobs({ limit: 3 });
+
+    expect(jobs.map((j) => j.kind)).toEqual(["article", "glossary"]);
+    expect(jobs[0]).toMatchObject({ instructions: SYSTEM_PROMPT, schemaName: "ai_article", expected: [], input: articleRow.payload.input });
+    expect(jobs[0].responseSchema).toMatchObject({ type: "object" });
+
+    vi.clearAllMocks();
+    await claimJobs({ limit: 3, kinds: ["article"] });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("saves a valid article as a draft, closing the job in the same transaction", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue(held(articleRow));
+    mockSaveArticle.mockResolvedValue({ id: "art1", slug: "credit-growth", chosenCategories: [] });
+
+    const outcome = await submitResult({ id: articleRow.id, leaseToken: TOKEN, model: "muse-spark", output: article });
+
+    expect(outcome).toEqual({ status: "done", saved: 1, missing: [], discarded: false, articleId: "art1" });
+    const { draft, source, beforeCreate } = mockSaveArticle.mock.calls[0][0];
+    expect(draft.categorySlugs).toEqual(["economy"]);
+    expect(draft.sentences[0].highlights).toHaveLength(1);
+    expect(source).toMatchObject({ sourceUrl: "https://vietnamnet.vn/en/credit.html", targetLevel: "B2" });
+
+    const tx = { aiJob: { updateMany: vi.fn(async () => ({ count: 1 })) } };
+    await beforeCreate(tx);
+    expect(tx.aiJob.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ id: articleRow.id, leaseToken: TOKEN, status: "CLAIMED" }),
+      data: expect.objectContaining({ status: "DONE", model: "queue:muse-spark" }),
+    });
+    tx.aiJob.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(beforeCreate(tx)).rejects.toBeInstanceOf(SaveAbortedError);
+
+    expect(mockPrisma.aiJob.update).toHaveBeenCalledWith({
+      where: { id: articleRow.id },
+      data: { payload: expect.objectContaining({ result: { articleId: "art1", slug: "credit-growth" } }) },
+    });
+    expect(mockAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "admin-1", action: "ARTICLE_AI_GENERATED", entityId: "art1" })
+    );
+  });
+
+  it("lists what is wrong with an article that breaks the schema, or has no sentence", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue(held(articleRow));
+
+    const broken = await submitResult({ id: articleRow.id, leaseToken: TOKEN, output: { ...article, cefrLevel: "A1" } });
+    expect(broken).toMatchObject({ status: "invalid", issues: [{ path: "output.cefrLevel" }] });
+
+    const empty = await submitResult({ id: articleRow.id, leaseToken: TOKEN, output: { ...article, sentences: [] } });
+    expect(empty).toMatchObject({ status: "invalid", issues: [{ path: "output.sentences" }] });
+    expect(mockSaveArticle).not.toHaveBeenCalled();
+  });
+
+  it("makes no second draft when the claim was lost while saving", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue(held(articleRow));
+    mockSaveArticle.mockRejectedValue(new SaveAbortedError("lost"));
+
+    expect(await submitResult({ id: articleRow.id, leaseToken: TOKEN, output: article })).toEqual({ status: "lease_lost" });
+    expect(mockAudit).not.toHaveBeenCalled();
   });
 });
 

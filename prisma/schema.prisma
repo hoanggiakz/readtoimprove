@@ -340,6 +340,8 @@ model Lexeme {
 enum AiJobKind {
   GLOSSARY
   LEXEME
+  // A bilingual article an admin asked for; never made by the queue itself.
+  ARTICLE
 }
 
 enum AiJobStatus {
@@ -356,7 +358,8 @@ model AiJob {
   id          String      @id @default(cuid())
   kind        AiJobKind
   status      AiJobStatus @default(PENDING)
-  // What the job is about: [articleId] for a glossary, the lemmas for dictionary entries.
+  // What the job is about: [articleId] for a glossary, the lemmas for dictionary
+  // entries, [sourceUrl] for an article.
   subjects    String[]
   // What the worker is asked, and what is needed to check its answer.
   payload     Json
