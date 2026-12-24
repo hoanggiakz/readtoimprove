@@ -12,9 +12,10 @@ export { readEntries };
 /**
  * Changes whenever the glossary keys of a text change for the same text (a new
  * tokenizer, name runs), so every glossary is checked again and only new keys
- * go to the AI. Version 1 had no prefix; 2 added digits in words and name runs.
+ * go to the AI. Version 1 had no prefix; 2 added digits in words and name runs;
+ * 3 asks again for the words of names (see wordsToAskAgain).
  */
-export const GLOSSARY_KEYS_VERSION = 2;
+export const GLOSSARY_KEYS_VERSION = 3;
 
 /**
  * Identifies the English text a glossary was made from, and how its keys were
@@ -140,14 +141,16 @@ async function saveGlossary(
 }
 
 /**
- * Words of the name runs, when `previous` was made before glossaries had name
- * runs (it has no key with a space). Their meanings then may describe the name
- * rather than the word ("to" -> "Tô (trong tên Tô Lâm)"), so they are asked again.
+ * Words of the name runs, when the glossary was not made from this text by
+ * this version: an older version may have given a word the meaning of the name
+ * it sits in ("to" -> "Tô (trong tên Tô Lâm)"), and an edit may have moved it
+ * in or out of a name. Once saved by this version, the glossary keeps them.
  */
-function wordsToAskAgain(keys: string[], previous: GlossaryEntries): Set<string> {
-  const runs = keys.filter(isNameRunKey);
-  if (runs.length === 0 || Object.keys(previous).some(isNameRunKey)) return new Set();
-  return new Set(runs.flatMap((run) => run.split(" ")));
+function wordsToAskAgain(keys: string[], storedHash: string | undefined, sentences: string[]): Set<string> {
+  if (storedHash === undefined || storedHash.replace(PARTIAL_HASH_PREFIX, "") === hashSentences(sentences)) {
+    return new Set();
+  }
+  return new Set(keys.filter(isNameRunKey).flatMap((run) => run.split(" ")));
 }
 
 /**
@@ -161,14 +164,14 @@ export async function loadGlossarySource(
     where: { id: articleId },
     select: {
       sentences: { orderBy: { orderIndex: "asc" }, select: { textEn: true } },
-      glossary: { select: { entries: true, model: true } },
+      glossary: { select: { entries: true, model: true, sourceHash: true } },
     },
   });
   if (!article) return null;
   const sentences = article.sentences.map((s) => s.textEn);
   const keys = collectGlossaryKeys(sentences);
   const previous = readEntries(article.glossary?.entries);
-  const askAgain = wordsToAskAgain(keys, previous);
+  const askAgain = wordsToAskAgain(keys, article.glossary?.sourceHash, sentences);
   const entries: GlossaryEntries = {};
   for (const key of keys) {
     if (previous[key] && !askAgain.has(key)) entries[key] = previous[key];
