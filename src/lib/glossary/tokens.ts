@@ -6,7 +6,8 @@
  * A word starts with a letter of any script (café, Phạm) and may go on with
  * letters and digits (G20, B2), with inner apostrophes (don't, Vietnam's) and
  * hyphens (well-known, COVID-19) kept inside it. Numbers on their own (2027)
- * are not words.
+ * are not words, and neither is an amount after a currency code: VND21.49 is
+ * the word VND and the number 21.49.
  */
 const WORD_PATTERN =
   /\p{L}[\p{L}\p{M}\p{N}]*(?:['’]\p{L}[\p{L}\p{M}\p{N}]*)*(?:-[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’]\p{L}[\p{L}\p{M}\p{N}]*)*)*/gu;
@@ -18,16 +19,29 @@ export interface TextToken {
   isWord: boolean;
 }
 
+/** A currency code written in capitals right before an amount (VND21.49, USD500). */
+const CURRENCY_AMOUNT = /^(VND|USD|EUR|GBP|JPY|CNY|KRW|SGD|THB|AUD|CAD|CHF|HKD|INR)\p{N}+$/u;
+
 export function tokenize(text: string): TextToken[] {
   const tokens: TextToken[] = [];
+  const addText = (start: number, end: number) => {
+    if (end <= start) return;
+    const previous = tokens.at(-1);
+    if (previous && !previous.isWord) previous.text += text.slice(start, end);
+    else tokens.push({ text: text.slice(start, end), start, isWord: false });
+  };
   let last = 0;
   for (const match of text.matchAll(WORD_PATTERN)) {
     const start = match.index;
-    if (start > last) tokens.push({ text: text.slice(last, start), start: last, isWord: false });
-    tokens.push({ text: match[0], start, isWord: true });
-    last = start + match[0].length;
+    addText(last, start);
+    const word = match[0];
+    // Only the code is a word: the digits are part of an amount such as 21.49.
+    const wordEnd = start + (CURRENCY_AMOUNT.exec(word)?.[1].length ?? word.length);
+    tokens.push({ text: text.slice(start, wordEnd), start, isWord: true });
+    addText(wordEnd, start + word.length);
+    last = start + word.length;
   }
-  if (last < text.length) tokens.push({ text: text.slice(last), start: last, isWord: false });
+  addText(last, text.length);
   return tokens;
 }
 

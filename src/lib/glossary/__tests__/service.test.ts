@@ -115,7 +115,7 @@ describe("hashSentences", () => {
     const plain = createHash("sha256").update("Banks run.").digest("hex").slice(0, 32);
     expect(hashSentences(["Banks run."])).not.toBe(plain);
     expect(hashSentences(["Banks run."])).toBe(
-      createHash("sha256").update("v3\nBanks run.").digest("hex").slice(0, 32)
+      createHash("sha256").update("v4\nBanks run.").digest("hex").slice(0, 32)
     );
   });
 });
@@ -182,8 +182,18 @@ describe("glossaries made by an older version", () => {
     expect(words).not.toContain("to lam");
   });
 
-  it("keeps them once this version saved the glossary, finished or not", async () => {
-    for (const hash of [hashSentences(text), PARTIAL_HASH_PREFIX + hashSentences(text)]) {
+  it("asks again for them when version 2 saved the glossary", async () => {
+    const words = await asked(hashSentences(text, 2));
+    expect(words).toEqual(expect.arrayContaining(["to", "lam"]));
+  });
+
+  it("keeps them once this version, or version 3, saved the glossary, finished or not", async () => {
+    for (const hash of [
+      hashSentences(text),
+      PARTIAL_HASH_PREFIX + hashSentences(text),
+      hashSentences(text, 3),
+      PARTIAL_HASH_PREFIX + hashSentences(text, 3),
+    ]) {
       mockGenerateGlossary.mockClear();
       const words = await asked(hash);
       expect(words).not.toContain("to");

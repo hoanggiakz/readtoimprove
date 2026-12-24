@@ -5,7 +5,7 @@ import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { changePasswordSchema, loginSchema, registerSchema } from "@/validations/auth";
 import { auth, signSessionToken, setSessionCookie, clearSessionCookie } from "@/lib/auth";
-import { headers } from "next/headers";
+import { getClientIp } from "@/lib/client-ip";
 import { rateLimit } from "@/lib/rate-limit";
 import { logAudit, maskEmail, maskIpAddress } from "@/lib/security";
 import { BCRYPT_COST, DUMMY_PASSWORD_HASH } from "@/lib/password";
@@ -27,15 +27,6 @@ const LOGIN_LIMIT_PER_EMAIL = 20;
 
 const LOGIN_RATE_LIMITED_MESSAGE =
   "Bạn đã đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút.";
-
-async function getClientIp(): Promise<string> {
-  const h = await headers();
-  return (
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    h.get("x-real-ip")?.trim() ||
-    "unknown"
-  );
-}
 
 /**
  * Server Action: Authenticates a user, verifies password, and sets session cookie.

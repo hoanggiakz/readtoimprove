@@ -47,11 +47,29 @@ model User {
   favorites         Favorite[]
   readingGoal       UserReadingGoal?
   auditLogs         AuditLog[]
+  passwordResets    PasswordResetToken[]
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
   @@index([email])
   @@index([role])
+}
+
+/// A "forgot password" link sent by email. Only the SHA-256 hash of the token
+/// in the link is stored, so the table alone cannot be used to reset a password.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  /// Set when the link was used; a used link never works again.
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Article {
