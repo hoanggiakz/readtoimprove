@@ -1,12 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ArticleStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAudit } from "@/lib/security";
 import { rateLimit } from "@/lib/rate-limit";
 import { buildArticleDraft } from "@/lib/ai/bilingual-article";
 import { AiGenerationError, generateBilingualArticle } from "@/lib/ai/generate-article";
+import {
+  findArticleFromSource,
+  saveArticleDraft,
+  toParagraphs,
+  type AiArticlePreview,
+} from "@/lib/ai/save-article";
+import { isArticleQueueEnabled } from "@/lib/ai-jobs/auth";
+import { enqueueArticleJob, findOpenArticleJob, listArticleJobs, type QueuedArticle } from "@/lib/ai-jobs/queue";
 import { fetchSourceArticle, SourceFetchError, type SourceArticle } from "@/lib/source-article";
 import { aiArticleRequestSchema, sourceLinkSchema } from "@/validations/ai-article";
 import type { ActionResult } from "@/lib/actions/admin";
@@ -14,18 +21,7 @@ import type { ActionResult } from "@/lib/actions/admin";
 const AI_GENERATIONS_PER_HOUR = 10;
 const SOURCE_FETCHES_PER_HOUR = 40;
 
-/** What the admin sees of a new draft before choosing to publish it. */
-export interface AiArticlePreview {
-  titleEn: string;
-  titleVi: string;
-  excerptVi: string;
-  cefrLevel: string;
-  thumbnailUrl: string | null;
-  sourceName: string;
-  categories: string[];
-  paragraphs: { en: string; vi: string }[];
-  words: string[];
-}
+export type { AiArticlePreview, QueuedArticle };
 
 export type AiArticleResult = ActionResult<{
   id: string;
@@ -37,22 +33,6 @@ export type AiArticleResult = ActionResult<{
   /** Set when an article from the same source URL already exists. */
   duplicateOf?: { id: string; slug: string; titleEn: string };
 };
-
-/** The URL as typed plus its variant with or without a trailing slash. */
-function sourceUrlVariants(url: string): string[] {
-  const trimmed = url.trim();
-  const bare = trimmed.replace(/\/+$/, "");
-  return [...new Set([trimmed, bare, `${bare}/`])];
-}
-
-async function uniqueSlug(base: string): Promise<string> {
-  for (let n = 1; n <= 50; n++) {
-    const candidate = n === 1 ? base : `${base}-${n}`;
-    const taken = await prisma.article.findUnique({ where: { slug: candidate }, select: { id: true } });
-    if (!taken) return candidate;
-  }
-  return `${base}-${Date.now().toString(36)}`;
-}
 
 /**
  * Downloads a news article from a link and extracts its text, source name,
@@ -99,11 +79,7 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
 
   // Checked before the rate limit and the AI call, so a duplicate costs nothing.
   if (!input.allowDuplicate) {
-    const existing = await prisma.article.findFirst({
-      where: { sourceUrl: { in: sourceUrlVariants(input.sourceUrl) } },
-      select: { id: true, slug: true, titleEn: true },
-      orderBy: { createdAt: "desc" },
-    });
+    const existing = await findArticleFromSource(input.sourceUrl);
     if (existing) {
       return {
         success: false,
@@ -152,85 +128,17 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
     return { success: false, error: error instanceof Error ? error.message : "AI trả về bài viết rỗng." };
   }
 
-  const chosenCategories = categories.filter((c) => draft.categorySlugs.includes(c.slug));
-  const categoryIds = chosenCategories.map((c) => c.id);
-
-  const saveDraft = async () => {
-    const slug = await uniqueSlug(draft.slugBase);
-    return prisma.$transaction(
-      async (tx) => {
-        // Reuse an existing Word Bank entry when lemma and part of speech match.
-        const vocabIds: string[] = [];
-        for (const v of draft.vocabulary) {
-          const existing = await tx.vocabulary.findFirst({
-            where: {
-              normalizedLemma: v.normalizedLemma,
-              pos: v.pos ? { equals: v.pos, mode: "insensitive" } : null,
-            },
-            select: { id: true },
-          });
-          const id = existing?.id ?? (await tx.vocabulary.create({ data: v, select: { id: true } })).id;
-          vocabIds.push(id);
-        }
-
-        return tx.article.create({
-          data: {
-            slug,
-            titleEn: draft.titleEn,
-            titleVi: draft.titleVi,
-            excerptEn: draft.excerptEn,
-            excerptVi: draft.excerptVi,
-            sourceName: input.sourceName,
-            sourceUrl: input.sourceUrl,
-            originalPublishedAt: input.originalPublishedAt ? new Date(input.originalPublishedAt) : null,
-            thumbnailUrl: input.thumbnailUrl || null,
-            videoUrl: input.videoUrl || null,
-            // The level the admin chose, not the AI's own estimate of its text.
-            cefrLevel: input.targetLevel,
-            status: ArticleStatus.DRAFT,
-            readingTimeMinutes: draft.readingTimeMinutes,
-            categories: { create: categoryIds.map((id) => ({ category: { connect: { id } } })) },
-            sentences: {
-              create: draft.sentences.map((s, orderIndex) => ({
-                orderIndex,
-                textEn: s.textEn,
-                textVi: s.textVi,
-                startsParagraph: s.startsParagraph,
-                vocabularies: {
-                  create: s.highlights.map((h) => ({
-                    vocabularyId: vocabIds[h.vocabIndex],
-                    startOffset: h.startOffset,
-                    endOffset: h.endOffset,
-                    highlightedText: h.highlightedText,
-                  })),
-                },
-              })),
-            },
-          },
-          select: { id: true, slug: true },
-        });
-      },
-      { timeout: 30_000 }
-    );
-  };
-
-  // The AI answer is the expensive part, so a failed save is retried once
-  // (a transient database error or a slug taken in the meantime).
   let article;
   try {
-    article = await saveDraft();
-  } catch (firstError) {
-    console.warn("Saving the AI article failed, retrying once:", firstError);
-    try {
-      article = await saveDraft();
-    } catch (error) {
-      console.error("Saving the AI article failed:", error);
-      return {
-        success: false,
-        error: "AI đã soạn xong nhưng không lưu được vào cơ sở dữ liệu. Vui lòng thử lại sau ít phút.",
-      };
-    }
+    article = await saveArticleDraft({ draft, source: input, categories });
+  } catch (error) {
+    console.error("Saving the AI article failed:", error);
+    return {
+      success: false,
+      error: "AI đã soạn xong nhưng không lưu được vào cơ sở dữ liệu. Vui lòng thử lại sau ít phút.",
+    };
   }
+  const { chosenCategories } = article;
 
   await logAudit({
     userId: admin.id,
@@ -272,16 +180,72 @@ export async function generateAiArticleAction(rawInput: unknown): Promise<AiArti
   };
 }
 
-function toParagraphs(sentences: { textEn: string; textVi: string; startsParagraph: boolean }[]) {
-  const paragraphs: { en: string; vi: string }[] = [];
-  for (const s of sentences) {
-    const last = paragraphs.at(-1);
-    if (!last || s.startsParagraph) {
-      paragraphs.push({ en: s.textEn, vi: s.textVi });
-    } else {
-      last.en += ` ${s.textEn}`;
-      last.vi += ` ${s.textVi}`;
+export type QueueArticleResult = ActionResult<{ jobId: string }> & {
+  duplicateOf?: { id: string; slug: string; titleEn: string };
+};
+
+/**
+ * Hands the article to the outside AI worker (Muse) through the job queue
+ * instead of calling Gemini. The worker writes it on its own schedule; the
+ * draft then shows up in listQueuedArticlesAction and the article list.
+ */
+export async function queueAiArticleAction(rawInput: unknown): Promise<QueueArticleResult> {
+  const admin = await requireAdmin();
+  if (!isArticleQueueEnabled()) {
+    return {
+      success: false,
+      error: "Hàng đợi Muse chưa bật: cần STUDY_DATA_AI=queue và AI_WORKER_TOKEN trên máy chủ.",
+    };
+  }
+
+  const parse = aiArticleRequestSchema.safeParse(rawInput);
+  if (!parse.success) {
+    return { success: false, error: "Dữ liệu đầu vào không hợp lệ", errors: parse.error.flatten().fieldErrors };
+  }
+  const input = parse.data;
+
+  if (!input.allowDuplicate) {
+    const existing = await findArticleFromSource(input.sourceUrl);
+    if (existing) {
+      return { success: false, error: `Đã có bài viết từ nguồn này: "${existing.titleEn}".`, duplicateOf: existing };
     }
   }
-  return paragraphs;
+  // Two jobs for one link would make two drafts, whatever the admin confirmed.
+  if (await findOpenArticleJob(input.sourceUrl)) {
+    return { success: false, error: "Bài từ link này đang chờ Muse viết. Xem trạng thái ở danh sách bên dưới." };
+  }
+
+  const limit = await rateLimit(`ai-article:${admin.id}`, AI_GENERATIONS_PER_HOUR, 60 * 60);
+  if (!limit.success) {
+    return {
+      success: false,
+      error: `Bạn đã tạo ${AI_GENERATIONS_PER_HOUR} bài bằng AI trong một giờ qua. Vui lòng thử lại sau.`,
+    };
+  }
+
+  const categories = await prisma.category.findMany({
+    select: { slug: true, nameEn: true, description: true },
+    orderBy: { orderIndex: "asc" },
+  });
+  const jobId = await enqueueArticleJob({ adminId: admin.id, request: input, categories });
+
+  await logAudit({
+    userId: admin.id,
+    action: "ARTICLE_AI_QUEUED",
+    entity: "AiJob",
+    entityId: jobId,
+    details: { sourceUrl: input.sourceUrl, targetLevel: input.targetLevel },
+  });
+  return { success: true, data: { jobId } };
+}
+
+/** The latest articles handed to Muse, with where each one stands. */
+export async function listQueuedArticlesAction(): Promise<ActionResult<QueuedArticle[]>> {
+  await requireAdmin();
+  try {
+    return { success: true, data: await listArticleJobs(20) };
+  } catch (error) {
+    console.error("Listing queued articles failed:", error);
+    return { success: false, error: "Không đọc được danh sách bài đang chờ Muse." };
+  }
 }

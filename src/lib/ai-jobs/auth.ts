@@ -21,6 +21,11 @@ export function getWorkerToken(): string | null {
   return token;
 }
 
+/** Whether admins can hand articles to the worker: the queue is on and the worker can reach it. */
+export function isArticleQueueEnabled(): boolean {
+  return studyDataProvider() === "queue" && getWorkerToken() !== null;
+}
+
 function deny(status: number, error: string, message: string): NextResponse {
   return NextResponse.json({ success: false, error, message }, { status, headers: NO_STORE });
 }

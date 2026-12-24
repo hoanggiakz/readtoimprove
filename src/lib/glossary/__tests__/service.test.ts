@@ -115,7 +115,7 @@ describe("hashSentences", () => {
     const plain = createHash("sha256").update("Banks run.").digest("hex").slice(0, 32);
     expect(hashSentences(["Banks run."])).not.toBe(plain);
     expect(hashSentences(["Banks run."])).toBe(
-      createHash("sha256").update("v2\nBanks run.").digest("hex").slice(0, 32)
+      createHash("sha256").update("v3\nBanks run.").digest("hex").slice(0, 32)
     );
   });
 });
@@ -162,36 +162,32 @@ describe("saveGlossaryEntries", () => {
   });
 });
 
-describe("glossaries made before name runs", () => {
+describe("glossaries made by an older version", () => {
   const sentences = [{ textEn: "Leader To Lam went to Hanoi." }];
+  const text = ["Leader To Lam went to Hanoi."];
   const name = (meaningVi: string): GlossaryEntry => ({ lemma: "To", pos: "proper noun", kind: "name", ipa: null, meaningVi });
-
-  it("asks again for the words of a name, whose old meaning may describe the name", async () => {
-    mockPrisma.article.findUnique.mockResolvedValue({
-      sentences,
-      glossary: { entries: { to: name("Tô (trong tên Tô Lâm)"), lam: name("Lâm"), went: word("go"), hanoi: name("Hà Nội") }, model: "m" },
-    });
+  const entries = { to: name("Tô (trong tên Tô Lâm)"), lam: name("Lâm"), went: word("go"), hanoi: name("Hà Nội"), "to lam": name("Tô Lâm") };
+  const asked = async (sourceHash: string) => {
+    mockPrisma.article.findUnique.mockResolvedValue({ sentences, glossary: { entries, model: "m", sourceHash } });
     mockGenerateGlossary.mockResolvedValue({ entries: {}, model: "m", inputTokens: 0, outputTokens: 0 });
-
     await buildArticleGlossary("article-1");
+    return (mockGenerateGlossary.mock.calls.at(-1)?.[1] ?? []) as string[];
+  };
 
-    const asked = mockGenerateGlossary.mock.calls[0][1] as string[];
-    expect(asked).toEqual(expect.arrayContaining(["leader", "to", "lam", "leader to lam", "to lam"]));
-    expect(asked).not.toContain("went");
-    expect(asked).not.toContain("hanoi");
+  it("asks again for the words of names, even when the old glossary already has name runs", async () => {
+    const words = await asked("an-older-version-hash");
+    expect(words).toEqual(expect.arrayContaining(["leader", "to", "lam", "leader to lam"]));
+    expect(words).not.toContain("went");
+    expect(words).not.toContain("hanoi");
+    expect(words).not.toContain("to lam");
   });
 
-  it("keeps them once the glossary has name runs", async () => {
-    mockPrisma.article.findUnique.mockResolvedValue({
-      sentences,
-      glossary: { entries: { to: word("to", "đến"), "to lam": name("Tô Lâm") }, model: "m" },
-    });
-    mockGenerateGlossary.mockResolvedValue({ entries: {}, model: "m", inputTokens: 0, outputTokens: 0 });
-
-    await buildArticleGlossary("article-1");
-
-    const asked = mockGenerateGlossary.mock.calls[0][1] as string[];
-    expect(asked).not.toContain("to");
-    expect(asked).not.toContain("to lam");
+  it("keeps them once this version saved the glossary, finished or not", async () => {
+    for (const hash of [hashSentences(text), PARTIAL_HASH_PREFIX + hashSentences(text)]) {
+      mockGenerateGlossary.mockClear();
+      const words = await asked(hash);
+      expect(words).not.toContain("to");
+      expect(words).not.toContain("lam");
+    }
   });
 });

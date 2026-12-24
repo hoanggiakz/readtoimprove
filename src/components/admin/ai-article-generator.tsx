@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, FileText, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowLeft, Bot, CheckCircle2, FileText, Loader2, Sparkles } from "lucide-react";
 import {
   fetchSourceArticleAction,
   generateAiArticleAction,
+  queueAiArticleAction,
   type AiArticleResult,
 } from "@/lib/actions/ai-article";
 import { AiArticlePreview } from "@/components/admin/ai-article-preview";
+import { QueuedArticles } from "@/components/admin/queued-articles";
 import { VideoUrlHint } from "@/components/admin/video-url-hint";
 import { Button } from "@/components/ui/button";
 
@@ -26,7 +28,9 @@ const inputClass =
 
 type Generated = NonNullable<AiArticleResult["data"]>;
 type Duplicate = NonNullable<AiArticleResult["duplicateOf"]>;
-type Phase = "idle" | "reading" | "writing";
+type Phase = "idle" | "reading" | "writing" | "queueing";
+/** Who writes the article: Gemini, called now, or Muse, through the job queue. */
+type Writer = "gemini" | "muse";
 
 const CONNECTION_ERROR =
   "Mất kết nối với máy chủ hoặc quá thời gian chờ (tối đa 5 phút). Bài có thể vẫn đã được lưu: hãy kiểm tra danh sách bài viết trước khi thử lại.";
@@ -44,7 +48,14 @@ function hostOf(url: string): string {
   }
 }
 
-export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) {
+export function AiArticleGenerator({
+  aiConfigured,
+  queueEnabled = false,
+}: {
+  aiConfigured: boolean;
+  /** The Muse job queue is on (STUDY_DATA_AI=queue and AI_WORKER_TOKEN). */
+  queueEnabled?: boolean;
+}) {
   const [sourceUrl, setSourceUrl] = React.useState("");
   const [targetLevel, setTargetLevel] = React.useState<(typeof LEVELS)[number]["value"]>("B2");
 
@@ -69,6 +80,9 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string[]>>({});
   const [generated, setGenerated] = React.useState<Generated | null>(null);
   const [duplicateOf, setDuplicateOf] = React.useState<Duplicate | null>(null);
+  const [writer, setWriter] = React.useState<Writer>("gemini");
+  const [queuedNotice, setQueuedNotice] = React.useState<string | null>(null);
+  const [queueRefresh, setQueueRefresh] = React.useState(0);
 
   React.useEffect(() => {
     if (phase !== "writing") return;
@@ -111,13 +125,16 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
     setFieldErrors({});
     setGenerated(null);
     setDuplicateOf(null);
+    setQueuedNotice(null);
   };
 
-  const submit = (allowDuplicate: boolean) => {
+  const submit = (allowDuplicate: boolean, by: Writer = writer) => {
+    setWriter(by);
     setErrorMessage(null);
     setFieldErrors({});
     setGenerated(null);
     setDuplicateOf(null);
+    setQueuedNotice(null);
 
     startTransition(async () => {
       let url = sourceUrl.trim();
@@ -156,20 +173,46 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
           }
         }
 
+        const request = {
+          sourceName: name || hostOf(url) || "Nguồn khác",
+          sourceUrl: url,
+          sourceText: text,
+          targetLevel,
+          editorNotes: editorNotes || null,
+          originalPublishedAt: date ? new Date(`${date}T00:00:00+07:00`).toISOString() : null,
+          thumbnailUrl: thumbnail,
+          videoUrl,
+          allowDuplicate,
+        };
+
+        if (by === "muse") {
+          setPhase("queueing");
+          let queued;
+          try {
+            queued = await queueAiArticleAction(request);
+          } catch {
+            setErrorMessage("Mất kết nối với máy chủ khi gửi bài cho Muse. Vui lòng thử lại.");
+            return;
+          }
+          if (queued.success) {
+            reset();
+            setQueuedNotice(
+              "Đã gửi bài cho Muse. Bài nháp sẽ hiện ở danh sách bên dưới khi Muse viết xong, thường trong lượt chạy kế tiếp của Muse."
+            );
+            setQueueRefresh((n) => n + 1);
+          } else if (queued.duplicateOf) {
+            setDuplicateOf(queued.duplicateOf);
+          } else {
+            setErrorMessage(queued.error || "Không gửi được bài cho Muse.");
+            setFieldErrors(queued.errors || {});
+          }
+          return;
+        }
+
         setPhase("writing");
         let result: AiArticleResult;
         try {
-          result = await generateAiArticleAction({
-            sourceName: name || hostOf(url) || "Nguồn khác",
-            sourceUrl: url,
-            sourceText: text,
-            targetLevel,
-            editorNotes: editorNotes || null,
-            originalPublishedAt: date ? new Date(`${date}T00:00:00+07:00`).toISOString() : null,
-            thumbnailUrl: thumbnail,
-            videoUrl,
-            allowDuplicate,
-          });
+          result = await generateAiArticleAction(request);
         } catch {
           // The request itself failed: network loss or the 5-minute function limit.
           setErrorMessage(CONNECTION_ERROR);
@@ -193,7 +236,7 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    submit(false);
+    submit(false, "gemini");
   };
 
   const fieldError = (name: string) =>
@@ -224,6 +267,13 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
             Máy chủ chưa có biến môi trường <code className="font-mono">GEMINI_API_KEY</code>. Thêm khóa API trong
             Vercel (hoặc <code className="font-mono">.env.local</code> khi chạy cục bộ) rồi tải lại trang.
           </span>
+        </div>
+      )}
+
+      {queuedNotice && (
+        <div role="status" className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-200">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+          <span>{queuedNotice}</span>
         </div>
       )}
 
@@ -316,22 +366,45 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
         </fieldset>
 
         <div className="flex flex-col items-end gap-2">
-          <Button
-            type="submit"
-            disabled={isPending || !aiConfigured}
-            className="gap-2 bg-emerald-600 font-medium text-white hover:bg-emerald-500"
-          >
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            <span>
-              {phase === "reading"
-                ? "Đang đọc bài gốc…"
-                : phase === "writing"
-                  ? `AI đang soạn bài… ${elapsed}s`
+          <div className="flex flex-wrap justify-end gap-2">
+            {queueEnabled && (
+              <Button
+                type="button"
+                onClick={() => submit(false, "muse")}
+                disabled={isPending}
+                variant="outline"
+                className="gap-2 border-sky-500/40 bg-transparent font-medium text-sky-200 hover:bg-sky-500/10 hover:text-sky-100"
+              >
+                {isPending && writer === "muse" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
+                <span>
+                  {isPending && writer === "muse"
+                    ? phase === "reading"
+                      ? "Đang đọc bài gốc…"
+                      : "Đang gửi cho Muse…"
+                    : "Gửi cho Muse"}
+                </span>
+              </Button>
+            )}
+            <Button
+              type="submit"
+              onClick={() => setWriter("gemini")}
+              disabled={isPending || !aiConfigured}
+              className="gap-2 bg-emerald-600 font-medium text-white hover:bg-emerald-500"
+            >
+              {isPending && writer === "gemini" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              <span>
+                {isPending && writer === "gemini"
+                  ? phase === "reading"
+                    ? "Đang đọc bài gốc…"
+                    : `AI đang soạn bài… ${elapsed}s`
                   : "Tạo bài bằng AI"}
-            </span>
-          </Button>
+              </span>
+            </Button>
+          </div>
           <p className="text-[11px] text-slate-500">
-            Thường mất 1–3 phút. AI tự chọn chuyên mục; bài được lưu nháp để bạn xem rồi quyết định xuất bản.
+            Tạo bằng AI (Gemini) mất 1–3 phút và chờ tại trang này.
+            {queueEnabled ? " Gửi cho Muse thì Muse viết ở lượt chạy kế tiếp; bạn không cần chờ." : ""} Bài luôn được lưu
+            nháp để bạn xem rồi quyết định xuất bản.
           </p>
         </div>
       </section>
@@ -451,6 +524,8 @@ export function AiArticleGenerator({ aiConfigured }: { aiConfigured: boolean }) 
           </div>
         </div>
       </details>
+
+      {queueEnabled && <QueuedArticles refreshKey={queueRefresh} />}
     </form>
   );
 }

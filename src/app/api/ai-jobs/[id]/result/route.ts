@@ -38,7 +38,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "done":
         console.info(`[ai-jobs] job ${id} done: ${outcome.saved} saved, ${outcome.missing.length} missing`);
         return NextResponse.json(
-          { success: true, saved: outcome.saved, missing: outcome.missing, discarded: outcome.discarded },
+          {
+            success: true,
+            saved: outcome.saved,
+            missing: outcome.missing,
+            discarded: outcome.discarded,
+            ...(outcome.articleId ? { articleId: outcome.articleId } : {}),
+          },
           { headers: NO_STORE }
         );
     }

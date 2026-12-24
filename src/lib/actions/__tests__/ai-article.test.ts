@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { AiArticleOutput } from "@/lib/ai/bilingual-article";
 
-const { mockPrisma, mockGenerate, mockRateLimit, mockFetchSource } = vi.hoisted(() => {
+const { mockPrisma, mockGenerate, mockRateLimit, mockFetchSource, mockQueue } = vi.hoisted(() => {
   const tx = {
     vocabulary: { findFirst: vi.fn(), create: vi.fn() },
     article: { create: vi.fn() },
@@ -17,6 +17,12 @@ const { mockPrisma, mockGenerate, mockRateLimit, mockFetchSource } = vi.hoisted(
     mockGenerate: vi.fn(),
     mockRateLimit: vi.fn(),
     mockFetchSource: vi.fn(),
+    mockQueue: {
+      enabled: vi.fn(() => true),
+      enqueueArticleJob: vi.fn(async () => "job123"),
+      findOpenArticleJob: vi.fn(async (): Promise<{ id: string } | null> => null),
+      listArticleJobs: vi.fn(async () => []),
+    },
   };
 });
 
@@ -32,12 +38,18 @@ vi.mock("@/lib/ai/generate-article", async () => {
   return { AiGenerationError, generateBilingualArticle: mockGenerate };
 });
 
+vi.mock("@/lib/ai-jobs/auth", () => ({ isArticleQueueEnabled: mockQueue.enabled }));
+vi.mock("@/lib/ai-jobs/queue", () => ({
+  enqueueArticleJob: mockQueue.enqueueArticleJob,
+  findOpenArticleJob: mockQueue.findOpenArticleJob,
+  listArticleJobs: mockQueue.listArticleJobs,
+}));
 vi.mock("@/lib/source-article", async () => {
   class SourceFetchError extends Error {}
   return { SourceFetchError, fetchSourceArticle: mockFetchSource };
 });
 
-import { fetchSourceArticleAction, generateAiArticleAction } from "@/lib/actions/ai-article";
+import { fetchSourceArticleAction, generateAiArticleAction, queueAiArticleAction } from "@/lib/actions/ai-article";
 import { SourceFetchError } from "@/lib/source-article";
 import { AiGenerationError } from "@/lib/ai/generate-article";
 import { logAudit } from "@/lib/security";
@@ -291,5 +303,60 @@ describe("fetchSourceArticleAction", () => {
 
     expect(result.success).toBe(false);
     expect(mockFetchSource).not.toHaveBeenCalled();
+  });
+});
+
+describe("queueAiArticleAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockQueue.enabled.mockReturnValue(true);
+    mockQueue.findOpenArticleJob.mockResolvedValue(null);
+    mockPrisma.article.findFirst.mockResolvedValue(null);
+    mockRateLimit.mockResolvedValue({ success: true });
+    mockPrisma.category.findMany.mockResolvedValue([{ slug: "economy", nameEn: "Economy", description: null }]);
+  });
+
+  it("hands the article to Muse without calling Gemini", async () => {
+    const result = await queueAiArticleAction(validInput);
+
+    expect(result).toEqual({ success: true, data: { jobId: "job123" } });
+    expect(mockGenerate).not.toHaveBeenCalled();
+    expect(mockQueue.enqueueArticleJob).toHaveBeenCalledWith({
+      adminId: "admin-1",
+      request: expect.objectContaining({ sourceUrl: validInput.sourceUrl, targetLevel: "B2" }),
+      categories: [{ slug: "economy", nameEn: "Economy", description: null }],
+    });
+    expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "ARTICLE_AI_QUEUED", entityId: "job123" }));
+  });
+
+  it("says so when the queue is off", async () => {
+    mockQueue.enabled.mockReturnValue(false);
+    const result = await queueAiArticleAction(validInput);
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/STUDY_DATA_AI=queue/);
+    expect(mockQueue.enqueueArticleJob).not.toHaveBeenCalled();
+  });
+
+  it("stops at an article already made from the link, unless the admin confirms", async () => {
+    mockPrisma.article.findFirst.mockResolvedValue({ id: "a1", slug: "s", titleEn: "Old" });
+    const result = await queueAiArticleAction(validInput);
+    expect(result.duplicateOf).toEqual({ id: "a1", slug: "s", titleEn: "Old" });
+    expect(mockQueue.enqueueArticleJob).not.toHaveBeenCalled();
+
+    expect((await queueAiArticleAction({ ...validInput, allowDuplicate: true })).success).toBe(true);
+  });
+
+  it("never queues the same link twice while Muse is still on it", async () => {
+    mockQueue.findOpenArticleJob.mockResolvedValue({ id: "job1" });
+    const result = await queueAiArticleAction({ ...validInput, allowDuplicate: true });
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/đang chờ Muse/) });
+    expect(mockRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("counts against the same hourly limit as Gemini", async () => {
+    mockRateLimit.mockResolvedValue({ success: false });
+    expect((await queueAiArticleAction(validInput)).success).toBe(false);
+    expect(mockRateLimit).toHaveBeenCalledWith("ai-article:admin-1", 10, 3600);
+    expect(mockQueue.enqueueArticleJob).not.toHaveBeenCalled();
   });
 });

@@ -89,7 +89,7 @@ describe("POST /api/ai-jobs/claim", () => {
     expect(mockQueue.claimJobs).toHaveBeenCalledWith({ limit: 5, kinds: ["lexeme"] });
   });
 
-  it.each([{ limit: 0 }, { limit: 11 }, { kinds: ["article"] }, "[1]", "{not json"])("rejects the body %j", async (body) => {
+  it.each([{ limit: 0 }, { limit: 11 }, { kinds: ["poem"] }, "[1]", "{not json"])("rejects the body %j", async (body) => {
     const res = await claim(post("/api/ai-jobs/claim", body));
     expect(res.status).toBe(400);
     expect(mockQueue.claimJobs).not.toHaveBeenCalled();
