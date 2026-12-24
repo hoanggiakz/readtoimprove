@@ -174,6 +174,10 @@ export function RegisterForm() {
         <Link href="/login" className="font-semibold text-primary hover:underline">
           Đăng nhập ngay
         </Link>
+        <span aria-hidden="true"> · </span>
+        <Link href="/forgot-password" className="font-semibold text-primary hover:underline">
+          Quên mật khẩu?
+        </Link>
       </div>
     </form>
   );
