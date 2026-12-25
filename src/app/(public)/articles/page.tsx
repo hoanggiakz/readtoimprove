@@ -14,6 +14,7 @@ import { Pagination } from '@/components/public/pagination';
 import { EmptyState } from '@/components/public/empty-state';
 import { BookOpen, Filter, X } from 'lucide-react';
 import { JsonLd } from '@/components/seo/json-ld';
+import { ReadingFitPanel } from '@/components/learner/reading-fit';
 
 export const revalidate = 600; // see src/lib/public-cache.ts
 
@@ -118,6 +119,9 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
           Đọc đối chiếu từng câu song ngữ, tra cứu từ vựng học thuật theo chuẩn CEFR từ các nguồn báo quốc tế uy tín.
         </p>
       </div>
+
+      {/* Personal, worked out in the browser: the page itself stays cached. */}
+      {!queryData.q && currentPage === 1 && <ReadingFitPanel articleLevel={queryData.level} />}
 
       {/* 2. SEARCH & FILTERS BAR */}
       <div className="space-y-5 p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/60 backdrop-blur-xs">

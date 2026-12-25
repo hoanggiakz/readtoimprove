@@ -42,6 +42,11 @@ model User {
   passwordChangedAt DateTime?
   /// Google account subject ("sub"), set when the user signs in with or links Google.
   googleId          String?               @unique
+  /// The level the learner picked for "articles that fit you": words of this
+  /// CEFR level or below count as known.
+  vocabLevel        CefrLevel?
+  knownWords        UserKnownWord[]
+  dailyUsage        UserDailyUsage[]
   savedVocabulary   UserSavedVocabulary[]
   readingHistory    ReadingHistory[]
   favorites         Favorite[]
@@ -323,6 +328,8 @@ model ArticleGlossary {
   // Hash of the English sentences it was made from, to tell when it is out of date.
   sourceHash String
   model      String
+  // Words in the English sentences it was made from (tokenize), for reading fit.
+  wordCount  Int    @default(0)
 
   article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
 
@@ -355,11 +362,37 @@ model ArticleLemma {
   articleId String
   lemma     String
   forms     String[]
+  // How many times its forms appear in the article, for reading fit.
+  count     Int      @default(0)
 
   article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
 
   @@id([articleId, lemma])
   @@index([lemma])
+}
+
+// A dictionary word (lemma) the learner said they know, whatever its level.
+model UserKnownWord {
+  userId    String
+  lemma     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, lemma])
+}
+
+// How many times a user used a metered feature on one day (Vietnam time), so a
+// daily limit holds across server instances. kind: "pronunciation".
+model UserDailyUsage {
+  userId String
+  kind   String
+  day    DateTime @db.Date
+  count  Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, kind, day])
 }
 
 // Learner's dictionary entry for one lemma, made once by Gemini and shared by

@@ -8,6 +8,7 @@ import { wordHref } from '@/lib/glossary/tokens';
 import { hasWordPage, type GlossaryEntry } from '@/lib/glossary/types';
 import type { GlossaryStatus } from '@/components/reader/glossary-context';
 import { useAnchoredPopover } from '@/components/reader/use-anchored-popover';
+import { KnownWordButton } from '@/components/learner/known-word-button';
 
 interface WordPopoverProps {
   /** The word as written in the sentence. */
@@ -90,13 +91,16 @@ export function WordPopover({ word, entry, status, onClose, triggerRef }: WordPo
       </div>
 
       {hasWordPage(entry) && (
-        <Link
-          href={wordHref(entry.lemma)}
-          className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-        >
-          <span>Xem chi tiết “{entry.lemma}”</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <Link
+            href={wordHref(entry.lemma)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          >
+            <span>Xem chi tiết “{entry.lemma}”</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+          <KnownWordButton lemma={entry.lemma} />
+        </div>
       )}
     </div>
   );

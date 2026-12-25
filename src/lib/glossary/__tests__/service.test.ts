@@ -68,10 +68,12 @@ describe("buildArticleGlossary", () => {
     expect(mockPrisma.articleLemma.deleteMany).toHaveBeenCalledWith({ where: { articleId: "article-1" } });
     expect(mockPrisma.articleLemma.createMany.mock.calls[0][0]).toEqual({
       data: [
-        { articleId: "article-1", lemma: "bank", forms: ["banks", "bank"] },
-        { articleId: "article-1", lemma: "run", forms: ["run", "runs"] },
+        { articleId: "article-1", lemma: "bank", forms: ["banks", "bank"], count: 2 },
+        { articleId: "article-1", lemma: "run", forms: ["run", "runs"], count: 2 },
       ],
     });
+    // "Banks run. The bank runs." has five words.
+    expect((saved.update as { wordCount?: number }).wordCount).toBe(5);
   });
 
   it("does not call Gemini when every word already has a meaning", async () => {
