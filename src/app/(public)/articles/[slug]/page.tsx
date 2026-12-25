@@ -25,11 +25,14 @@ import {
   ShieldCheck,
   ArrowLeft,
   BookOpen,
+  PenLine,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { JsonLd } from '@/components/seo/json-ld';
 import { ArticleViewTracker } from '@/components/reader/article-view-tracker';
 import { GlossaryProvider } from '@/components/reader/glossary-context';
+import { GrammarPoints } from '@/components/reader/grammar-points';
+import { readGrammarPoints } from '@/lib/lesson/plan';
 
 interface ArticleDetailPageProps {
   params: Promise<{
@@ -145,6 +148,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
         ? {
             id: sv.vocabulary.id,
             word: sv.vocabulary.word,
+            kind: sv.vocabulary.kind,
             normalizedLemma: sv.vocabulary.normalizedLemma,
             ipa: sv.vocabulary.ipa,
             pos: sv.vocabulary.pos,
@@ -399,6 +403,26 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
             <ArticleSentenceList sentences={sentencesDTO} />
           </GlossaryProvider>
         </section>
+
+        {/* 5b. GRAMMAR POINTS OF THE ARTICLE */}
+        <GrammarPoints points={readGrammarPoints(article.lesson?.grammar)} sentences={article.sentences} />
+
+        {/* 5c. LISTENING PRACTICE */}
+        <Link
+          href={`/articles/${article.slug}/dictation`}
+          className="group flex items-center gap-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-5"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <PenLine className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-foreground">Luyện nghe chép chính tả</span>
+            <span className="block text-xs text-muted-foreground sm:text-sm">
+              Nghe từng câu của bài này rồi gõ lại, máy chỉ ra từng chỗ sai.
+            </span>
+          </span>
+          <ChevronLeft className="h-5 w-5 shrink-0 rotate-180 text-primary transition-transform group-hover:translate-x-0.5" />
+        </Link>
 
         {/* 6. EDUCATIONAL FAIR USE NOTICE & FOOTER ATTRIBUTION */}
         <footer className="pt-8 border-t border-border/60 space-y-4">

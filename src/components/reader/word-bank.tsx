@@ -7,6 +7,7 @@ import { CefrBadge } from '@/components/ui/cefr-badge';
 import { pronounceWord } from '@/lib/pronounce';
 import type { VocabularyDetailDTO } from '@/lib/sentence-slicer';
 import { cn } from '@/lib/utils';
+import { isPhraseKind, VOCABULARY_KIND_LABELS } from '@/lib/vocabulary-kind';
 
 interface WordBankProps {
   words: VocabularyDetailDTO[];
@@ -20,6 +21,23 @@ const iconButtonClass =
 
 export function WordBank({ words, isSaved, onToggleSave, isAuthenticated }: WordBankProps) {
   if (words.length === 0) return null;
+  // Phrasal verbs and fixed expressions are learnt as a whole, so they get their own list.
+  const single = words.filter((w) => !isPhraseKind(w.kind));
+  const phrases = words.filter((w) => isPhraseKind(w.kind));
+
+  const list = (items: VocabularyDetailDTO[]) => (
+    <ul className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+      {items.map((word) => (
+        <WordBankEntry
+          key={word.id}
+          word={word}
+          isSaved={isSaved(word.id)}
+          onToggleSave={onToggleSave}
+          isAuthenticated={isAuthenticated}
+        />
+      ))}
+    </ul>
+  );
 
   return (
     <section aria-labelledby="word-bank-heading" className="space-y-4 border-t border-border/60 pt-8">
@@ -27,20 +45,26 @@ export function WordBank({ words, isSaved, onToggleSave, isAuthenticated }: Word
         <h2 id="word-bank-heading" className="text-xl font-bold tracking-tight text-foreground">
           Word Bank
         </h2>
-        <p className="text-sm text-muted-foreground">{words.length} từ vựng trọng tâm trong bài</p>
+        <p className="text-sm text-muted-foreground">
+          {single.length > 0 && `${single.length} từ vựng trọng tâm`}
+          {single.length > 0 && phrases.length > 0 && ' · '}
+          {phrases.length > 0 && `${phrases.length} cụm động từ & cụm từ cố định`}
+        </p>
       </div>
 
-      <ul className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-        {words.map((word) => (
-          <WordBankEntry
-            key={word.id}
-            word={word}
-            isSaved={isSaved(word.id)}
-            onToggleSave={onToggleSave}
-            isAuthenticated={isAuthenticated}
-          />
-        ))}
-      </ul>
+      {single.length > 0 && list(single)}
+
+      {phrases.length > 0 && (
+        <div className="space-y-3 pt-2">
+          <div className="space-y-1">
+            <h3 className="text-base font-bold tracking-tight text-foreground">Cụm động từ & cụm từ cố định</h3>
+            <p className="text-xs text-muted-foreground">
+              Học nguyên cụm, vì nghĩa của cả cụm thường khác nghĩa từng từ. Trong bài, chúng được gạch chân nét đứt.
+            </p>
+          </div>
+          {list(phrases)}
+        </div>
+      )}
     </section>
   );
 }
@@ -79,10 +103,14 @@ function WordBankEntry({ word, isSaved, onToggleSave, isAuthenticated }: WordBan
             </span>
             <CefrBadge level={word.cefrLevel} />
           </div>
-          {(word.ipa || word.pos) && (
+          {(word.ipa || word.pos || isPhraseKind(word.kind)) && (
             <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
               {word.ipa && <span className="font-mono font-medium text-primary/90">{word.ipa}</span>}
-              {word.pos && <span className="italic">({word.pos})</span>}
+              {isPhraseKind(word.kind) ? (
+                <span className="italic">({VOCABULARY_KIND_LABELS[word.kind!].toLowerCase()})</span>
+              ) : (
+                word.pos && <span className="italic">({word.pos})</span>
+              )}
             </p>
           )}
         </div>

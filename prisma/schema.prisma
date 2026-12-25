@@ -104,6 +104,7 @@ model Article {
   favorites        Favorite[]
   articleViews     ArticleView[]
   glossary         ArticleGlossary?
+  lesson           ArticleLesson?
   lemmas           ArticleLemma[]
 
   searchVector Unsupported("tsvector")?
@@ -165,9 +166,20 @@ model Sentence {
   @@index([articleId])
 }
 
+// What a Word Bank item is: one word, or a phrase learnt as a whole.
+enum VocabularyKind {
+  WORD
+  // take over, hinge on
+  PHRASAL_VERB
+  // in charge of, strike a balance
+  FIXED_EXPRESSION
+}
+
 model Vocabulary {
   id              String    @id @default(cuid())
   word            String // e.g. "sustainable"
+  // Set from pos (src/lib/vocabulary-kind.ts) wherever an item is saved.
+  kind            VocabularyKind @default(WORD)
   normalizedLemma String // e.g. "sustain"
   ipa             String? // e.g. "/səˈsteɪnəbl/"
   pos             String? // part of speech e.g. "adjective"
@@ -186,6 +198,7 @@ model Vocabulary {
   @@index([word])
   @@index([normalizedLemma])
   @@index([cefrLevel])
+  @@index([kind])
   @@index([word(ops: raw("gin_trgm_ops"))], type: Gin, map: "Vocabulary_word_trgm_idx")
   @@index([meaningVi(ops: raw("gin_trgm_ops"))], type: Gin, map: "Vocabulary_meaningVi_trgm_idx")
 }
@@ -317,6 +330,25 @@ model ArticleGlossary {
   updatedAt DateTime @updatedAt
 }
 
+// The grammar points of an article picked by AI, and the phrases it added to
+// its Word Bank (as Vocabulary rows linked to the sentences).
+model ArticleLesson {
+  id         String @id @default(cuid())
+  articleId  String @unique
+  // [{ sentenceId, quote, title, pattern, explanationVi, exampleEn, exampleVi }]
+  grammar    Json
+  // SentenceVocabulary ids of the phrases it added, replaced when it is made again.
+  phraseLinkIds String[]
+  // Hash of the English sentences it was made from, to tell when it is out of date.
+  sourceHash String
+  model      String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 // Which dictionary words (lemmas) an article uses, and in which forms.
 // Finds the "seen in articles" sentences of a word page.
 model ArticleLemma {
@@ -360,6 +392,8 @@ enum AiJobKind {
   LEXEME
   // A bilingual article an admin asked for; never made by the queue itself.
   ARTICLE
+  // Grammar points and phrases of an article (ArticleLesson).
+  LESSON
 }
 
 enum AiJobStatus {

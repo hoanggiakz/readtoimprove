@@ -10,6 +10,7 @@ import { findNameRuns, glossaryKey, tokenize, wordHref, type NameRun } from '@/l
 import { hasWordPage, type GlossaryEntry } from '@/lib/glossary/types';
 import { getCefrInfo } from '@/lib/cefr';
 import { cn } from '@/lib/utils';
+import { isPhraseKind, VOCABULARY_KIND_LABELS } from '@/lib/vocabulary-kind';
 import { Eye, EyeOff, Headphones } from 'lucide-react';
 
 export interface SentenceDTO {
@@ -174,10 +175,12 @@ export function BilingualParagraph({
             }}
             aria-haspopup="dialog"
             aria-expanded={isOpen}
-            aria-label={`Từ vựng: ${vocab.word}, cấp độ ${vocab.cefrLevel}`}
+            aria-label={`${VOCABULARY_KIND_LABELS[vocab.kind ?? 'WORD']}: ${vocab.word}, cấp độ ${vocab.cefrLevel}`}
             className={cn(
               'relative rounded px-0.5 font-semibold underline underline-offset-4 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               cefrInfo.highlightClasses,
+              // A phrase is marked as one unit: dashed, so it reads apart from single words.
+              isPhraseKind(vocab.kind) && 'decoration-dashed decoration-2',
               isOpen && 'ring-2 ring-primary/60'
             )}
           >

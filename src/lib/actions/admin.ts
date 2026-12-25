@@ -7,6 +7,7 @@ import { ArticleStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAudit } from "@/lib/security";
 import { validateHighlightOffsets } from "@/lib/offsets";
+import { vocabularyKindFromPos } from "@/lib/vocabulary-kind";
 import { publishDueArticles } from "@/lib/scheduled-publishing";
 import {
   articleInputSchema,
@@ -607,6 +608,7 @@ export async function createVocabularyAction(rawInput: unknown): Promise<ActionR
       normalizedLemma: parse.data.normalizedLemma.trim().toLowerCase(),
       ipa: parse.data.ipa?.trim() || null,
       pos: parse.data.pos?.trim() || null,
+      kind: vocabularyKindFromPos(parse.data.pos),
       meaningVi: parse.data.meaningVi.trim(),
       exampleEn: parse.data.exampleEn?.trim() || null,
       exampleVi: parse.data.exampleVi?.trim() || null,
@@ -652,6 +654,7 @@ export async function updateVocabularyAction(id: string, rawInput: unknown): Pro
       normalizedLemma: parse.data.normalizedLemma.trim().toLowerCase(),
       ipa: parse.data.ipa?.trim() || null,
       pos: parse.data.pos?.trim() || null,
+      kind: vocabularyKindFromPos(parse.data.pos),
       meaningVi: parse.data.meaningVi.trim(),
       exampleEn: parse.data.exampleEn?.trim() || null,
       exampleVi: parse.data.exampleVi?.trim() || null,

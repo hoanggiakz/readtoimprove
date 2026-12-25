@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockPrisma, mockService, mockRevalidate, mockSaveArticle, mockAudit, lock } = vi.hoisted(() => {
+const { mockPrisma, mockService, mockLesson, mockRevalidate, mockSaveArticle, mockAudit, lock } = vi.hoisted(() => {
   const lock = { locked: true, claimed: [] as unknown[] };
   const mockPrisma = {
     aiJob: {
@@ -31,6 +31,11 @@ const { mockPrisma, mockService, mockRevalidate, mockSaveArticle, mockAudit, loc
       saveLexemeDrafts: vi.fn(async (drafts: unknown[]) => drafts.length),
       seenSenses: vi.fn(async () => new Map()),
     },
+    mockLesson: {
+      findArticlesNeedingLesson: vi.fn(async () => [] as string[]),
+      lessonJobInput: vi.fn(async () => null as string | null),
+      saveLesson: vi.fn(),
+    },
     mockRevalidate: vi.fn(),
     mockSaveArticle: vi.fn(),
     mockAudit: vi.fn(async () => undefined),
@@ -38,6 +43,10 @@ const { mockPrisma, mockService, mockRevalidate, mockSaveArticle, mockAudit, loc
 });
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/glossary/service", () => mockService);
+vi.mock("@/lib/lesson/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/lesson/service")>()),
+  ...mockLesson,
+}));
 vi.mock("@/lib/public-cache", () => ({ revalidatePublicContent: mockRevalidate }));
 vi.mock("@/lib/security", () => ({ logAudit: mockAudit }));
 vi.mock("@/lib/ai/save-article", async (importOriginal) => ({
@@ -48,11 +57,14 @@ vi.mock("@/lib/ai/save-article", async (importOriginal) => ({
 import { GLOSSARY_SYSTEM, LEXEME_BATCH_SIZE } from "@/lib/glossary/generate";
 import { SYSTEM_PROMPT } from "@/lib/ai/bilingual-article";
 import { SaveAbortedError } from "@/lib/ai/save-article";
+import { LESSON_SYSTEM } from "@/lib/lesson/plan";
+import { LessonSaveAborted } from "@/lib/lesson/service";
 import {
   MAX_ATTEMPTS,
   articleQueueStatus,
   claimJobs,
   enqueueGlossaryJob,
+  enqueueLessonJob,
   enqueueLexemeJobs,
   failJob,
   submitResult,
@@ -535,6 +547,107 @@ describe("admin requests", () => {
       { kind: "LEXEME", status: "PENDING", n: BigInt(3) },
       { kind: "LEXEME", status: "CLAIMED", n: BigInt(1) },
     ];
-    expect(await articleQueueStatus("article0001")).toEqual({ glossaryJobs: 1, glossaryClaimed: true, lexemeJobs: 4 });
+    lock.claimed.push({ kind: "LESSON", status: "PENDING", n: BigInt(1) });
+    expect(await articleQueueStatus("article0001")).toEqual({ glossaryJobs: 1, glossaryClaimed: true, lexemeJobs: 4, lessonJobs: 1 });
+  });
+});
+
+describe("lesson jobs", () => {
+  beforeEach(() => {
+    for (const fn of Object.values(mockLesson)) fn.mockReset();
+    mockPrisma.aiJob.count.mockReset();
+  });
+
+  const lessonRow = {
+    id: "job0000000004",
+    kind: "LESSON",
+    payload: { articleId: "article0001", input: "ARTICLE:\n1. It was taken over.\n\nALREADY IN THE WORD BANK:\n(none)" },
+    leaseToken: TOKEN,
+    leaseUntil: later(),
+    attempts: 1,
+  };
+  const answer = {
+    grammarPoints: [
+      {
+        sentence: 1,
+        quote: "was taken over",
+        title: "Câu bị động",
+        pattern: "S + was + V3",
+        explanationVi: "Bị động thì quá khứ đơn.",
+        exampleEn: "It was built in 1990.",
+        exampleVi: "Nó được xây năm 1990.",
+      },
+    ],
+    phrases: [],
+  };
+
+  it("are made for published articles that need one, after glossaries and before dictionary work", async () => {
+    mockLesson.findArticlesNeedingLesson.mockResolvedValue(["article0001"]);
+    mockLesson.lessonJobInput.mockResolvedValue(lessonRow.payload.input);
+
+    await claimJobs({ limit: 2, kinds: ["lesson"] });
+
+    expect(mockLesson.findArticlesNeedingLesson).toHaveBeenCalledWith(2, { skipQueued: true });
+    expect(mockService.findArticlesNeedingGlossary).not.toHaveBeenCalled();
+    const { data } = (mockPrisma.aiJob.create.mock.calls[0] as unknown[])[0] as { data: Record<string, unknown> };
+    expect(data).toEqual({ kind: "LESSON", subjects: ["article0001"], payload: lessonRow.payload });
+  });
+
+  it("are handed out with the lesson prompt and nothing in expected, between glossaries and dictionary entries", async () => {
+    lock.claimed = [lexemeRow, lessonRow, glossaryRow];
+    const jobs = await claimJobs({ limit: 5 });
+    expect(jobs.map((j) => j.kind)).toEqual(["glossary", "lesson", "lexeme"]);
+    expect(jobs[1]).toMatchObject({ instructions: LESSON_SYSTEM, schemaName: "article_lesson", expected: [], input: lessonRow.payload.input });
+    const claimSql = mockPrisma.$queryRaw.mock.calls.find((c) => (c[0] as unknown as string[]).join("?").includes("SKIP LOCKED"))!;
+    expect((claimSql[0] as unknown as string[]).join("?")).toContain("WHEN 'LESSON' THEN 2");
+  });
+
+  it("saves a lesson, closing the job in the same transaction", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...lessonRow, status: "CLAIMED" });
+    mockLesson.saveLesson.mockImplementation(async (_id: string, _out: unknown, _model: string, opts: { beforeSave: (tx: unknown) => Promise<void> }) => {
+      await opts.beforeSave(mockPrisma);
+      return { status: "saved", grammar: 1, phrases: 2, dropped: ['phrase "x": not in the article'] };
+    });
+
+    const outcome = await submitResult({ id: lessonRow.id, leaseToken: TOKEN, output: answer, model: "muse-spark" });
+
+    expect(outcome).toEqual({ status: "done", saved: 3, missing: ['phrase "x": not in the article'], discarded: false });
+    expect(mockLesson.saveLesson).toHaveBeenCalledWith("article0001", answer, "queue:muse-spark", expect.anything());
+    const close = (mockPrisma.aiJob.updateMany.mock.calls.at(-1) as unknown[])[0] as { where: Record<string, unknown>; data: Record<string, unknown> };
+    expect(close.where).toMatchObject({ id: lessonRow.id, leaseToken: TOKEN, status: "CLAIMED" });
+    expect(close.data).toMatchObject({ status: "DONE", model: "queue:muse-spark" });
+    expect(mockRevalidate).toHaveBeenCalled();
+  });
+
+  it("keeps the job held and says why when no grammar quote is in the article", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...lessonRow, status: "CLAIMED" });
+    mockLesson.saveLesson.mockResolvedValue({ status: "invalid", message: "No grammar point has a quote found in the article.", dropped: ["grammar \"x\": quote is not in the article"] });
+
+    const outcome = await submitResult({ id: lessonRow.id, leaseToken: TOKEN, output: answer });
+
+    expect(outcome.status).toBe("invalid");
+    expect(mockPrisma.aiJob.updateMany).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "DONE" }) }));
+  });
+
+  it("refuses an answer that breaks the schema", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...lessonRow, status: "CLAIMED" });
+    const outcome = await submitResult({ id: lessonRow.id, leaseToken: TOKEN, output: { grammarPoints: "none" } });
+    expect(outcome.status).toBe("invalid");
+    expect(mockLesson.saveLesson).not.toHaveBeenCalled();
+  });
+
+  it("reports a lost claim when the job was closed while saving", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...lessonRow, status: "CLAIMED" });
+    mockLesson.saveLesson.mockRejectedValue(new LessonSaveAborted("gone"));
+    expect(await submitResult({ id: lessonRow.id, leaseToken: TOKEN, output: answer })).toEqual({ status: "lease_lost" });
+  });
+
+  it("an admin can queue one, but not a second while one is open", async () => {
+    mockLesson.lessonJobInput.mockResolvedValue("ARTICLE:\n1. Hi.");
+    expect(await enqueueLessonJob("article0001")).toEqual({ status: "queued" });
+    mockPrisma.aiJob.count.mockResolvedValue(1);
+    expect(await enqueueLessonJob("article0001")).toEqual({ status: "already_queued" });
+    mockLesson.lessonJobInput.mockResolvedValue(null);
+    expect(await enqueueLessonJob("gone")).toEqual({ status: "not_found" });
   });
 });

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 /** A subject whose job failed for good is not queued again before this many hours. */
 export const FAILED_JOB_COOLDOWN_HOURS = 6;
 
-export type AiJobKindName = "GLOSSARY" | "LEXEME" | "ARTICLE";
+export type AiJobKindName = "GLOSSARY" | "LEXEME" | "ARTICLE" | "LESSON";
 
 /**
  * The current time as Prisma stores it: UTC in a column without a time zone.

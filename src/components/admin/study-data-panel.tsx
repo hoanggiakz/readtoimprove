@@ -1,12 +1,14 @@
 "use client";
 
 import React from "react";
-import { Bot, BookA, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Bot, BookA, GraduationCap, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import {
   generateGlossaryAction,
+  generateLessonAction,
   generateLexemesAction,
   getStudyDataStatusAction,
   queueGlossaryAction,
+  queueLessonAction,
   queueLexemesAction,
   type StudyDataView,
 } from "@/lib/actions/study-data";
@@ -15,7 +17,7 @@ interface StudyDataPanelProps {
   articleId: string;
 }
 
-type Job = null | "glossary" | "lexemes";
+type Job = null | "glossary" | "lexemes" | "lesson";
 
 /** How often the panel looks again while Muse still has work for this article. */
 const QUEUE_POLL_MS = 30_000;
@@ -92,12 +94,17 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
 
   /** Hands the work to Muse through the job queue instead of calling the AI from this server. */
   const sendToMuse = React.useCallback(
-    async (what: "glossary" | "lexemes", force = false) => {
+    async (what: "glossary" | "lexemes" | "lesson", force = false) => {
       setJob(what);
       setError(null);
       setMessage(null);
       try {
-        const result = what === "glossary" ? await queueGlossaryAction(articleId, { force }) : await queueLexemesAction(articleId);
+        const result =
+          what === "glossary"
+            ? await queueGlossaryAction(articleId, { force })
+            : what === "lesson"
+              ? await queueLessonAction(articleId)
+              : await queueLexemesAction(articleId);
         if (result.success && result.data) setMessage(result.data.message);
         else setError(result.error ?? "Không gửi được việc cho Muse.");
       } catch {
@@ -110,6 +117,26 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
     [articleId, refresh]
   );
 
+  const makeLesson = React.useCallback(async () => {
+    setJob("lesson");
+    setError(null);
+    setMessage("AI đang chọn điểm ngữ pháp và cụm từ của bài…");
+    try {
+      const result = await generateLessonAction(articleId);
+      if (result.success && result.data) setMessage(result.data.message);
+      else {
+        setMessage(null);
+        setError(result.error ?? "Không soạn được điểm ngữ pháp và cụm từ.");
+      }
+    } catch {
+      setMessage(null);
+      setError("Đã xảy ra lỗi kết nối. Vui lòng thử lại.");
+    } finally {
+      setJob(null);
+      await refresh();
+    }
+  }, [articleId, refresh]);
+
   React.useEffect(() => {
     void (async () => {
       await refresh();
@@ -117,7 +144,8 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
   }, [refresh]);
 
   const queue = status?.queue ?? null;
-  const museWaiting = queue !== null && queue.glossaryJobs + queue.lexemeJobs > 0;
+  const museWaiting = queue !== null && queue.glossaryJobs + queue.lexemeJobs + queue.lessonJobs > 0;
+  const lessonQueued = (queue?.lessonJobs ?? 0) > 0;
   React.useEffect(() => {
     if (!museWaiting) return;
     const timer = window.setInterval(() => void refresh(), QUEUE_POLL_MS);
@@ -140,7 +168,13 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
         {busy && (
           <span className="inline-flex items-center gap-1.5 text-xs text-sky-300">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {queue ? "Đang gửi cho Muse…" : job === "glossary" ? "Đang tạo bảng tra…" : "Đang soạn từ điển…"}
+            {queue
+              ? "Đang gửi cho Muse…"
+              : job === "glossary"
+                ? "Đang tạo bảng tra…"
+                : job === "lesson"
+                  ? "Đang soạn bài học…"
+                  : "Đang soạn từ điển…"}
           </span>
         )}
       </div>
@@ -161,6 +195,14 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
             Còn thiếu mục từ điển:{" "}
             <span className={status.missingLexemes > 0 ? "text-amber-400" : "text-emerald-400"}>{status.missingLexemes}</span>
           </li>
+          <li className="sm:col-span-2">
+            Ngữ pháp & cụm từ:{" "}
+            <span className={status.lesson.hasLesson && !status.lesson.stale ? "text-emerald-400" : "text-amber-400"}>
+              {!status.lesson.hasLesson
+                ? "chưa có"
+                : `${status.lesson.grammar} điểm ngữ pháp, ${status.lesson.phrases} cụm từ${status.lesson.stale ? " (đã cũ: câu đã được sửa)" : ""}`}
+            </span>
+          </li>
           {queue && (
             <li className="sm:col-span-2">
               Hàng đợi Muse:{" "}
@@ -169,6 +211,7 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
                   {[
                     queue.glossaryJobs > 0 && (queue.glossaryClaimed ? "Muse đang viết bảng tra" : "bảng tra đang chờ"),
                     queue.lexemeJobs > 0 && `${queue.lexemeJobs} job từ điển đang chờ`,
+                    queue.lessonJobs > 0 && "ngữ pháp & cụm từ đang chờ",
                   ]
                     .filter(Boolean)
                     .join(", ")}
@@ -222,6 +265,20 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
             {queue ? "Nhờ Muse soạn lại toàn bộ" : "Soạn lại toàn bộ"}
           </button>
         )}
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={busy || !status || lessonQueued}
+          onClick={() => {
+            const again = status?.lesson.hasLesson;
+            if (again && !window.confirm("Soạn lại điểm ngữ pháp và cụm từ? Cụm từ lần trước thêm vào sẽ được thay.")) return;
+            void (queue ? sendToMuse("lesson") : makeLesson());
+          }}
+        >
+          <GraduationCap className="h-3.5 w-3.5" />
+          {queue ? "Nhờ Muse " : ""}
+          {status?.lesson.hasLesson ? (queue ? "soạn lại" : "Soạn lại") : queue ? "soạn" : "Soạn"} ngữ pháp & cụm từ
+        </button>
       </div>
 
       {message && <p className="text-xs text-slate-300">{message}</p>}
@@ -231,7 +288,9 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
         </p>
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Bảng tra giúp người đọc chạm vào bất kỳ từ nào để xem nghĩa. Từ điển là nội dung của trang chi tiết từng từ.{" "}
+        Bảng tra giúp người đọc chạm vào bất kỳ từ nào để xem nghĩa. Từ điển là nội dung của trang chi tiết từng từ. Ngữ pháp &
+        cụm từ là 1–2 cấu trúc hay của bài, giải thích bằng tiếng Việt, cùng các cụm động từ và cụm từ cố định được thêm vào Word
+        Bank.{" "}
         {queue
           ? "Cả hai do Muse soạn qua hàng đợi, khoảng 30 phút một lượt; bài đã xuất bản được đưa vào hàng đợi tự động. Các nút ở đây dùng cho bài nháp, hoặc để đưa bài này vào hàng đợi ngay mà không chờ tới lượt."
           : "Cả hai do AI (Meta Muse, dự phòng Gemini) soạn tự động: ngay khi bài được xuất bản, và mỗi giờ cho phần còn thiếu (bài cũ, câu vừa sửa, lần trước hết hạn mức). Các nút ở đây chỉ để làm ngay mà không chờ."}
