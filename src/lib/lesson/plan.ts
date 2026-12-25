@@ -9,7 +9,7 @@ import type { VocabularyKind } from '@prisma/client';
  */
 
 /** Bump to make every article's lesson out of date (for a new prompt). */
-export const LESSON_VERSION = 1;
+export const LESSON_VERSION = 2;
 export const MAX_GRAMMAR_POINTS = 2;
 export const MAX_PHRASES = 12;
 
@@ -56,17 +56,19 @@ export const LESSON_SYSTEM = `You prepare a short lesson for Vietnamese learners
 
 1. grammarPoints: pick the ${MAX_GRAMMAR_POINTS} (at least 1) most useful grammar structures the article actually uses, e.g. a passive form, a reduced relative clause, a participle clause, a conditional, inversion, a cleft sentence, reported speech, "the more ... the more". Prefer structures a B1-B2 learner finds hard and can reuse; skip trivial ones (plain present simple, articles, plurals).
 - sentence: the number of the sentence in ARTICLE. quote: the words of that sentence that show the structure, copied exactly (same spelling, case and punctuation), no longer than needed.
+- Name and explain the structure the way grammar books do, and be exact: e.g. "Should + S + V" inversion is the first conditional, not the second.
 - title: a short Vietnamese name of the structure (e.g. "Mệnh đề quan hệ rút gọn"). pattern: the structure as a formula (e.g. "N + V-ing/V3 (thay cho who/which + V)").
 - explanationVi: 2-4 short Vietnamese sentences: what the structure does, when it is used and how it is built, pointing to the quote.
 - exampleEn / exampleVi: one new short example sentence using the structure, with a faithful Vietnamese translation.
 
 2. phrases: up to ${MAX_PHRASES} phrasal verbs (take over, hinge on, push back) and fixed expressions (in charge of, strike a balance, on the sidelines of, in line with) that the article uses and a learner should learn as a whole.
-- Only phrases whose meaning is not plain from their words, or fixed combinations worth learning; no single words, no names, no ordinary noun phrases (economic growth).
+- Pick only units a learner's dictionary lists as one entry or a set phrase: phrasal verbs (result in, call for), prepositional phrases (in response to, as of, until further notice), idioms, and strong fixed collocations (take effect, raise concerns).
+- Leave out free combinations whose words keep their ordinary meaning and that only fit this article: "per transaction", "across the city", "on the import side", "rank near the top", "set thresholds for", "face penalties". Also leave out single words, names and ordinary noun phrases (economic growth). Fewer good phrases are better than twelve weak ones.
 - Leave out phrases listed under ALREADY IN THE WORD BANK.
 - text: the phrase exactly as written in that sentence, one unbroken run of words (leave out a phrasal verb split by its object, like "pushed the plan back").
 - lemma: dictionary form in lower case ("took over" -> "take over", "was in charge of" -> "in charge of").
-- kind: "phrasal_verb" for a verb with its particle(s); "fixed_expression" for every other fixed phrase or idiom.
-- meaningVi: short natural Vietnamese meaning as used in the article. ipa: IPA of the lemma between slashes. cefrLevel: the usual CEFR level of the phrase.
+- kind: "phrasal_verb" for a verb with its particle(s), in any form ("Looking ahead," -> look ahead, phrasal_verb); "fixed_expression" for every other fixed phrase or idiom.
+- meaningVi: short natural Vietnamese meaning of the phrase IN THIS SENTENCE (a phrase with several senses gets the one used here, e.g. "turned to begging" -> "sa vào, đành phải"), starting in lower case unless it starts with a name. ipa: IPA of the lemma between slashes. cefrLevel: the usual CEFR level of the phrase.
 - exampleEn / exampleVi: one new short example sentence with its Vietnamese translation.
 
 Vietnamese must have full diacritics and read naturally.`;
