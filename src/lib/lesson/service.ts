@@ -20,10 +20,14 @@ export const LESSON_SCHEMA_NAME = 'article_lesson';
 
 const POS_OF_KIND = { PHRASAL_VERB: 'phrasal verb', FIXED_EXPRESSION: 'fixed expression' } as const;
 
-/** Hash of an article's English sentences, to tell when its lesson is out of date. Same as the SQL in findArticlesNeedingLesson. */
-export function lessonHash(sentences: string[]): string {
+/**
+ * Hash of an article's English sentences and the prompt version its lesson
+ * was asked with, to tell when the lesson is out of date. Same as the SQL in
+ * findArticlesNeedingLesson.
+ */
+export function lessonHash(sentences: string[], version: number = LESSON_VERSION): string {
   return createHash('sha256')
-    .update(`lesson-v${LESSON_VERSION}\n${sentences.join('\n')}`)
+    .update(`lesson-v${version}\n${sentences.join('\n')}`)
     .digest('hex')
     .slice(0, 32);
 }
@@ -123,7 +127,14 @@ export async function saveLesson(
   articleId: string,
   output: LessonOutput,
   model: string,
-  { beforeSave }: { beforeSave?: (tx: Prisma.TransactionClient) => Promise<void> } = {}
+  {
+    beforeSave,
+    version = LESSON_VERSION,
+  }: {
+    beforeSave?: (tx: Prisma.TransactionClient) => Promise<void>;
+    /** Prompt version the answer was asked with; an older one leaves the lesson out of date, to be asked again. */
+    version?: number;
+  } = {}
 ): Promise<SaveLessonOutcome> {
   return prisma.$transaction(
     async (tx) => {
@@ -194,7 +205,10 @@ export async function saveLesson(
       const data = {
         grammar: plan.grammar as unknown as Prisma.InputJsonValue,
         phraseLinkIds: linkIds,
-        sourceHash: lessonHash(source.sentences.map((s) => s.textEn)),
+        sourceHash: lessonHash(
+          source.sentences.map((s) => s.textEn),
+          version
+        ),
         model: model.slice(0, 100),
       };
       await tx.articleLesson.upsert({ where: { articleId }, create: { articleId, ...data }, update: data });

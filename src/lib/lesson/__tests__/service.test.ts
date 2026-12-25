@@ -97,6 +97,13 @@ describe('saveLesson', () => {
     );
   });
 
+  it('an answer to an older prompt is saved but stays out of date', async () => {
+    await saveLesson('article-1', output, 'queue:muse', { version: 0 });
+    const hash = (tx.articleLesson.upsert.mock.calls[0] as unknown as [{ update: { sourceHash: string } }])[0].update.sourceHash;
+    expect(hash).toBe(lessonHash([TEXT], 0));
+    expect(hash).not.toBe(lessonHash([TEXT]));
+  });
+
   it('writes nothing when no grammar quote is in the article', async () => {
     const bad = { ...output, grammarPoints: [{ ...output.grammarPoints[0], quote: 'never said' }] };
     const beforeSave = vi.fn();

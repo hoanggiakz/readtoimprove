@@ -35,7 +35,7 @@ import {
 import { toResponseSchema } from "@/lib/ai/gemini";
 import { SaveAbortedError, saveArticleDraft, sourceUrlVariants, type ArticleSourceFields } from "@/lib/ai/save-article";
 import { logAudit } from "@/lib/security";
-import { LESSON_SYSTEM, lessonOutputSchema } from "@/lib/lesson/plan";
+import { LESSON_SYSTEM, LESSON_VERSION, lessonOutputSchema } from "@/lib/lesson/plan";
 import {
   LESSON_SCHEMA_NAME,
   LessonSaveAborted,
@@ -88,7 +88,12 @@ const glossaryPayloadSchema = z.object({
   redoLater: z.array(z.string()).optional(),
 });
 const lexemePayloadSchema = z.object({ lemmas: z.array(z.string()), input: z.string() });
-const lessonPayloadSchema = z.object({ articleId: z.string(), input: z.string() });
+const lessonPayloadSchema = z.object({
+  articleId: z.string(),
+  input: z.string(),
+  /** LESSON_VERSION of the prompt the worker was handed, set at each claim; jobs claimed before it was kept count as 0. */
+  version: z.number().int().optional(),
+});
 const articlePayloadSchema = z.object({
   adminId: z.string(),
   request: z.object({
@@ -300,7 +305,7 @@ async function topUpLessonJobs(tx: Tx, want: number): Promise<void> {
   for (const articleId of articleIds) {
     const input = await lessonJobInput(articleId);
     if (!input) continue;
-    const payload: LessonPayload = { articleId, input };
+    const payload: LessonPayload = { articleId, input, version: LESSON_VERSION };
     await tx.aiJob.create({ data: { kind: "LESSON", subjects: [articleId], payload } });
   }
 }
@@ -356,6 +361,10 @@ export async function claimJobs({
         "leaseToken" = gen_random_uuid()::text,
         "leaseUntil" = ${NOW_UTC} + make_interval(mins => ${LEASE_MINUTES}),
         "attempts" = j."attempts" + 1,
+        -- The lesson prompt this claim hands out, so the answer is saved against it.
+        "payload" = CASE WHEN j."kind" = 'LESSON'
+                         THEN jsonb_set(j."payload", '{version}', to_jsonb(${LESSON_VERSION}::int))
+                         ELSE j."payload" END,
         "updatedAt" = ${NOW_UTC}
     FROM picked
     WHERE j."id" = picked."id"
@@ -555,6 +564,8 @@ async function submitLesson(job: AiJob, leaseToken: string, output: unknown, lab
   let outcome;
   try {
     outcome = await saveLesson(payload.articleId, parsed.data, label, {
+      // A job asked with an older prompt is saved but stays out of date, so it is asked again.
+      version: payload.version ?? 0,
       beforeSave: async (tx) => {
         const { count } = await tx.aiJob.updateMany({
           where: { id: job.id, leaseToken, status: "CLAIMED", leaseUntil: { gt: now } },
@@ -692,7 +703,7 @@ export async function enqueueLessonJob(articleId: string): Promise<LessonEnqueue
       where: { kind: "LESSON", status: { in: ["PENDING", "CLAIMED"] }, subjects: { has: articleId } },
     });
     if (open > 0) return { status: "already_queued" };
-    const payload: LessonPayload = { articleId, input };
+    const payload: LessonPayload = { articleId, input, version: LESSON_VERSION };
     await tx.aiJob.create({ data: { kind: "LESSON", subjects: [articleId], payload } });
     return { status: "queued" };
   });

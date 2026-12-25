@@ -9,7 +9,7 @@ import type { VocabularyKind } from '@prisma/client';
  */
 
 /** Bump to make every article's lesson out of date (for a new prompt). */
-export const LESSON_VERSION = 2;
+export const LESSON_VERSION = 3;
 export const MAX_GRAMMAR_POINTS = 2;
 export const MAX_PHRASES = 12;
 
@@ -63,7 +63,9 @@ export const LESSON_SYSTEM = `You prepare a short lesson for Vietnamese learners
 
 2. phrases: up to ${MAX_PHRASES} phrasal verbs (take over, hinge on, push back) and fixed expressions (in charge of, strike a balance, on the sidelines of, in line with) that the article uses and a learner should learn as a whole.
 - Pick only units a learner's dictionary lists as one entry or a set phrase: phrasal verbs (result in, call for), prepositional phrases (in response to, as of, until further notice), idioms, and strong fixed collocations (take effect, raise concerns).
-- Leave out free combinations whose words keep their ordinary meaning and that only fit this article: "per transaction", "across the city", "on the import side", "rank near the top", "set thresholds for", "face penalties". Also leave out single words, names and ordinary noun phrases (economic growth). Fewer good phrases are better than twelve weak ones.
+- Leave out free combinations whose words keep their ordinary meaning and that only fit this article: "per transaction", "across the city", "on the import side", "rank near the top", "set thresholds for", "face penalties". Also leave out single words and names.
+- Leave out noun phrases and terms (noun + noun, adjective + noun), even common or technical ones: "press conference", "trading session", "administrative procedures", "open market operations", "economic growth", "at reasonable costs". Those belong in the word list, not here. A phrase here works like a verb, a preposition, a linking word or an idiom.
+- Fewer good phrases are better than twelve weak ones.
 - Leave out phrases listed under ALREADY IN THE WORD BANK.
 - text: the phrase exactly as written in that sentence, one unbroken run of words (leave out a phrasal verb split by its object, like "pushed the plan back").
 - lemma: dictionary form in lower case ("took over" -> "take over", "was in charge of" -> "in charge of").

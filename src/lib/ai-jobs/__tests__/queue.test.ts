@@ -57,7 +57,7 @@ vi.mock("@/lib/ai/save-article", async (importOriginal) => ({
 import { GLOSSARY_SYSTEM, LEXEME_BATCH_SIZE } from "@/lib/glossary/generate";
 import { SYSTEM_PROMPT } from "@/lib/ai/bilingual-article";
 import { SaveAbortedError } from "@/lib/ai/save-article";
-import { LESSON_SYSTEM } from "@/lib/lesson/plan";
+import { LESSON_SYSTEM, LESSON_VERSION } from "@/lib/lesson/plan";
 import { LessonSaveAborted } from "@/lib/lesson/service";
 import {
   MAX_ATTEMPTS,
@@ -590,7 +590,7 @@ describe("lesson jobs", () => {
     expect(mockLesson.findArticlesNeedingLesson).toHaveBeenCalledWith(2, { skipQueued: true });
     expect(mockService.findArticlesNeedingGlossary).not.toHaveBeenCalled();
     const { data } = (mockPrisma.aiJob.create.mock.calls[0] as unknown[])[0] as { data: Record<string, unknown> };
-    expect(data).toEqual({ kind: "LESSON", subjects: ["article0001"], payload: lessonRow.payload });
+    expect(data).toEqual({ kind: "LESSON", subjects: ["article0001"], payload: { ...lessonRow.payload, version: LESSON_VERSION } });
   });
 
   it("are handed out with the lesson prompt and nothing in expected, between glossaries and dictionary entries", async () => {
@@ -600,6 +600,9 @@ describe("lesson jobs", () => {
     expect(jobs[1]).toMatchObject({ instructions: LESSON_SYSTEM, schemaName: "article_lesson", expected: [], input: lessonRow.payload.input });
     const claimSql = mockPrisma.$queryRaw.mock.calls.find((c) => (c[0] as unknown as string[]).join("?").includes("SKIP LOCKED"))!;
     expect((claimSql[0] as unknown as string[]).join("?")).toContain("WHEN 'LESSON' THEN 2");
+    // Each claim records the lesson prompt version it hands out.
+    expect((claimSql[0] as unknown as string[]).join("?")).toContain("jsonb_set");
+    expect(claimSql).toContain(LESSON_VERSION);
   });
 
   it("saves a lesson, closing the job in the same transaction", async () => {
@@ -612,11 +615,19 @@ describe("lesson jobs", () => {
     const outcome = await submitResult({ id: lessonRow.id, leaseToken: TOKEN, output: answer, model: "muse-spark" });
 
     expect(outcome).toEqual({ status: "done", saved: 3, missing: ['phrase "x": not in the article'], discarded: false });
-    expect(mockLesson.saveLesson).toHaveBeenCalledWith("article0001", answer, "queue:muse-spark", expect.anything());
+    // Claimed before the prompt version was recorded: saved, but left out of date to be asked again.
+    expect(mockLesson.saveLesson).toHaveBeenCalledWith("article0001", answer, "queue:muse-spark", expect.objectContaining({ version: 0 }));
     const close = (mockPrisma.aiJob.updateMany.mock.calls.at(-1) as unknown[])[0] as { where: Record<string, unknown>; data: Record<string, unknown> };
     expect(close.where).toMatchObject({ id: lessonRow.id, leaseToken: TOKEN, status: "CLAIMED" });
     expect(close.data).toMatchObject({ status: "DONE", model: "queue:muse-spark" });
     expect(mockRevalidate).toHaveBeenCalled();
+  });
+
+  it("saves against the prompt version the claim handed out", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...lessonRow, payload: { ...lessonRow.payload, version: LESSON_VERSION }, status: "CLAIMED" });
+    mockLesson.saveLesson.mockResolvedValue({ status: "saved", grammar: 1, phrases: 0, dropped: [] });
+    await submitResult({ id: lessonRow.id, leaseToken: TOKEN, output: answer });
+    expect(mockLesson.saveLesson).toHaveBeenCalledWith("article0001", answer, expect.any(String), expect.objectContaining({ version: LESSON_VERSION }));
   });
 
   it("keeps the job held and says why when no grammar quote is in the article", async () => {
