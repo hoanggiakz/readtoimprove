@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mockStatus, mockRevalidate, mockQueue } = vi.hoisted(
+const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mockStatus, mockRevalidate, mockQueue, mockLesson } = vi.hoisted(
   () => ({
     mockRequireAdmin: vi.fn(),
     mockLogAudit: vi.fn(),
@@ -15,7 +15,9 @@ const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mock
       status: vi.fn(),
       glossary: vi.fn(),
       lexemes: vi.fn(),
+      lesson: vi.fn(),
     },
+    mockLesson: { build: vi.fn(), status: vi.fn() },
   })
 );
 
@@ -32,13 +34,17 @@ vi.mock("@/lib/ai-jobs/queue", () => ({
   articleQueueStatus: mockQueue.status,
   enqueueGlossaryJob: mockQueue.glossary,
   enqueueLexemeJobs: mockQueue.lexemes,
+  enqueueLessonJob: mockQueue.lesson,
 }));
+vi.mock("@/lib/lesson/service", () => ({ buildArticleLesson: mockLesson.build, getLessonStatus: mockLesson.status }));
 
 import {
   generateGlossaryAction,
+  generateLessonAction,
   generateLexemesAction,
   getStudyDataStatusAction,
   queueGlossaryAction,
+  queueLessonAction,
   queueLexemesAction,
 } from "@/lib/actions/study-data";
 import { AiGenerationError } from "@/lib/ai/gemini";
@@ -52,7 +58,10 @@ beforeEach(() => {
   mockBuild.mockResolvedValue({ words: 10, generated: 10, reused: 0, missing: 0, lemmas: 6 });
   mockFill.mockResolvedValue({ created: 6, remaining: 0 });
   mockStatus.mockResolvedValue({ hasGlossary: true });
+  mockLesson.status.mockResolvedValue(LESSON);
 });
+
+const LESSON = { hasLesson: false, stale: false, grammar: 0, phrases: 0, updatedAt: null };
 
 describe("study data actions", () => {
   it("stop at the admin check before anything else", async () => {
@@ -134,11 +143,11 @@ describe("study data through Muse's queue", () => {
   it("add the queued jobs to the status, and nothing when the queue is off", async () => {
     expect(await getStudyDataStatusAction(ID)).toEqual({
       success: true,
-      data: { hasGlossary: true, queue: { glossaryJobs: 1, glossaryClaimed: false, lexemeJobs: 2 } },
+      data: { hasGlossary: true, lesson: LESSON, queue: { glossaryJobs: 1, glossaryClaimed: false, lexemeJobs: 2 } },
     });
     mockQueue.enabled.mockReturnValue(false);
     mockQueue.status.mockClear();
-    expect(await getStudyDataStatusAction(ID)).toEqual({ success: true, data: { hasGlossary: true, queue: null } });
+    expect(await getStudyDataStatusAction(ID)).toEqual({ success: true, data: { hasGlossary: true, lesson: LESSON, queue: null } });
     expect(mockQueue.status).not.toHaveBeenCalled();
   });
 
@@ -189,5 +198,35 @@ describe("study data through Muse's queue", () => {
     mockRequireAdmin.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
     await expect(queueGlossaryAction(ID)).rejects.toThrow("NEXT_NOT_FOUND");
     await expect(queueLexemesAction(ID)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("lesson actions", () => {
+  it("make the lesson now, record it and refresh the public pages", async () => {
+    mockLesson.build.mockResolvedValue({ status: "saved", grammar: 2, phrases: 5, dropped: ["x"] });
+    const result = await generateLessonAction(ID);
+    expect(result).toEqual({ success: true, data: { message: "Đã lưu 2 điểm ngữ pháp và 5 cụm từ. Bỏ 1 mục không khớp với bài." } });
+    expect(mockRateLimit).toHaveBeenCalledWith("ai-lesson:admin-1", 30, 3600);
+    expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "ARTICLE_LESSON_GENERATED", entityId: ID }));
+    expect(mockRevalidate).toHaveBeenCalled();
+  });
+
+  it("say so when the AI quoted nothing from the article, or it failed", async () => {
+    mockLesson.build.mockResolvedValue({ status: "invalid", message: "x", dropped: [] });
+    expect((await generateLessonAction(ID)).success).toBe(false);
+    mockLesson.build.mockRejectedValue(new AiGenerationError("Gemini đang quá tải.", "unavailable"));
+    expect(await generateLessonAction(ID)).toEqual({ success: false, error: "Gemini đang quá tải." });
+    expect(mockLogAudit).not.toHaveBeenCalled();
+  });
+
+  it("queue the lesson for Muse only when the queue is on, once at a time", async () => {
+    mockQueue.enabled.mockReturnValue(false);
+    expect((await queueLessonAction(ID)).success).toBe(false);
+    mockQueue.enabled.mockReturnValue(true);
+    mockQueue.lesson.mockResolvedValue({ status: "queued" });
+    expect((await queueLessonAction(ID)).success).toBe(true);
+    expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "ARTICLE_LESSON_QUEUED" }));
+    mockQueue.lesson.mockResolvedValue({ status: "already_queued" });
+    expect((await queueLessonAction(ID)).success).toBe(false);
   });
 });

@@ -5,8 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export type ReadAloudStatus = 'idle' | 'playing' | 'paused';
 
 export const READ_ALOUD_RATES = [0.75, 0.9, 1, 1.15] as const;
-const RATE_KEY = 'rti:tts-rate';
-const VOICE_KEY = 'rti:tts-voice';
+export const RATE_KEY = 'rti:tts-rate';
+export const VOICE_KEY = 'rti:tts-voice';
 
 export interface ReadAloudVoice {
   uri: string;
@@ -20,7 +20,7 @@ interface Sentence {
 }
 
 /** English voices first by accent (US, then UK, then others), then by name. */
-function englishVoices(): SpeechSynthesisVoice[] {
+export function englishVoices(): SpeechSynthesisVoice[] {
   const rank = (v: SpeechSynthesisVoice) => (/^en[-_]US/i.test(v.lang) ? 0 : /^en[-_]GB/i.test(v.lang) ? 1 : 2);
   return window.speechSynthesis
     .getVoices()
@@ -28,7 +28,7 @@ function englishVoices(): SpeechSynthesisVoice[] {
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
-function readStored(key: string): string | null {
+export function readStored(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {

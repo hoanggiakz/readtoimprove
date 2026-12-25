@@ -100,7 +100,7 @@ function askGemini<T>(req: StudyJsonRequest<T>, totalTimeoutMs: number): Promise
  * it needs a person. When Gemini fails too, Meta's error is the one returned,
  * because Meta's state is what decides whether the job should go on.
  */
-async function askStudyJson<T>(req: StudyJsonRequest<T>): Promise<StudyJsonResult<T>> {
+export async function askStudyJson<T>(req: StudyJsonRequest<T>): Promise<StudyJsonResult<T>> {
   if (directProvider() === "gemini") return askGemini(req, TOTAL_TIMEOUT_MS);
 
   const started = Date.now();

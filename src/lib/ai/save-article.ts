@@ -1,5 +1,6 @@
 import { ArticleStatus, type Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { vocabularyKindFromPos } from "@/lib/vocabulary-kind";
 import type { AiTargetLevel, ArticleDraft } from "@/lib/ai/bilingual-article";
 
 /** What the admin sees of a new draft before choosing to publish it. */
@@ -100,7 +101,7 @@ export async function saveArticleDraft({
             },
             select: { id: true },
           });
-          const id = existing?.id ?? (await tx.vocabulary.create({ data: v, select: { id: true } })).id;
+          const id = existing?.id ?? (await tx.vocabulary.create({ data: { ...v, kind: vocabularyKindFromPos(v.pos) }, select: { id: true } })).id;
           vocabIds.push(id);
         }
 

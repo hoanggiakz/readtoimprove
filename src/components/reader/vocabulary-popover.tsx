@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import Link from 'next/link';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { VocabularyDetailDTO } from '@/lib/sentence-slicer';
+import { isPhraseKind, VOCABULARY_KIND_LABELS } from '@/lib/vocabulary-kind';
 import { pronounceWord } from '@/lib/pronounce';
 import { useAnchoredPopover } from '@/components/reader/use-anchored-popover';
 import { Volume2, X, Bookmark, BookmarkCheck, Loader2, LogIn, ArrowRight } from 'lucide-react';
@@ -81,10 +82,10 @@ export function VocabularyPopover({
                 {vocabulary.ipa}
               </span>
             )}
-            {vocabulary.pos && (
-              <span className="italic">
-                ({vocabulary.pos})
-              </span>
+            {isPhraseKind(vocabulary.kind) ? (
+              <span className="italic">({VOCABULARY_KIND_LABELS[vocabulary.kind!].toLowerCase()})</span>
+            ) : (
+              vocabulary.pos && <span className="italic">({vocabulary.pos})</span>
             )}
             <button
               type="button"

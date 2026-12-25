@@ -139,6 +139,10 @@ export const getPublicArticleBySlug = cache(async function getPublicArticleBySlu
       glossary: {
         select: { updatedAt: true },
       },
+      // Grammar points; its phrases are among the sentences' vocabularies.
+      lesson: {
+        select: { grammar: true },
+      },
       _count: {
         select: {
           sentences: true,

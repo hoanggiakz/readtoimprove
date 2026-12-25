@@ -1,8 +1,10 @@
-import { CefrLevel } from '@prisma/client';
+import { CefrLevel, type VocabularyKind } from '@prisma/client';
 
 export interface VocabularyDetailDTO {
   id: string;
   word: string;
+  /** A word, or a phrasal verb or fixed expression; WORD when absent. */
+  kind?: VocabularyKind;
   normalizedLemma?: string | null;
   ipa?: string | null;
   pos?: string | null;

@@ -15,7 +15,14 @@ import {
 } from "@/lib/glossary/service";
 import type { ActionResult } from "@/lib/actions/admin";
 import { isWorkerQueueEnabled } from "@/lib/ai-jobs/auth";
-import { articleQueueStatus, enqueueGlossaryJob, enqueueLexemeJobs, type ArticleQueueStatus } from "@/lib/ai-jobs/queue";
+import {
+  articleQueueStatus,
+  enqueueGlossaryJob,
+  enqueueLessonJob,
+  enqueueLexemeJobs,
+  type ArticleQueueStatus,
+} from "@/lib/ai-jobs/queue";
+import { buildArticleLesson, getLessonStatus, type LessonStatus } from "@/lib/lesson/service";
 
 /** Glossary builds per admin per hour; one is a few Gemini requests. */
 const GLOSSARY_BUILDS_PER_HOUR = 30;
@@ -32,19 +39,20 @@ function aiError(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/** The study data of an article, and, when Muse writes it, the jobs still waiting for it. */
-export type StudyDataView = StudyDataStatus & { queue: ArticleQueueStatus | null };
+/** The study data of an article, its lesson, and, when Muse writes them, the jobs still waiting for it. */
+export type StudyDataView = StudyDataStatus & { lesson: LessonStatus; queue: ArticleQueueStatus | null };
 
 export async function getStudyDataStatusAction(articleId: unknown): Promise<ActionResult<StudyDataView>> {
   await requireAdmin();
   const id = articleIdSchema.safeParse(articleId);
   if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
   try {
-    const [status, queue] = await Promise.all([
+    const [status, lesson, queue] = await Promise.all([
       getStudyDataStatus(id.data),
+      getLessonStatus(id.data),
       isWorkerQueueEnabled() ? articleQueueStatus(id.data) : Promise.resolve(null),
     ]);
-    return { success: true, data: { ...status, queue } };
+    return { success: true, data: { ...status, lesson, queue } };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : "Không đọc được trạng thái bảng tra." };
   }
@@ -196,4 +204,71 @@ export async function queueLexemesAction(articleId: unknown): Promise<ActionResu
     success: true,
     data: { message: `Đã gửi ${queued.lemmas} từ (${queued.jobs} job) cho Muse soạn từ điển. Muse sẽ làm ở lượt chạy tới.` },
   };
+}
+
+/** Lessons per admin per hour made with the server's own AI; one is a single request. */
+const LESSONS_PER_HOUR = 30;
+
+/** Picks the grammar points of an article and adds its phrasal verbs and fixed expressions to its Word Bank, now. */
+export async function generateLessonAction(articleId: unknown): Promise<ActionResult<{ message: string }>> {
+  const admin = await requireAdmin();
+  const id = articleIdSchema.safeParse(articleId);
+  if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
+
+  const limit = await rateLimit(`ai-lesson:${admin.id}`, LESSONS_PER_HOUR, 60 * 60);
+  if (!limit.success) return { success: false, error: "Bạn đã soạn quá nhiều bài học trong một giờ qua. Vui lòng thử lại sau." };
+
+  let outcome;
+  try {
+    outcome = await buildArticleLesson(id.data);
+  } catch (error) {
+    return { success: false, error: aiError(error, "Không soạn được điểm ngữ pháp và cụm từ. Vui lòng thử lại.") };
+  }
+  if (outcome.status === "not_found") return { success: false, error: "Không tìm thấy bài viết hoặc bài chưa có câu nào." };
+  if (outcome.status === "invalid") {
+    return { success: false, error: "AI trích câu không khớp với bài nên không lưu được điểm ngữ pháp nào. Vui lòng thử lại." };
+  }
+
+  await logAudit({
+    userId: admin.id,
+    action: "ARTICLE_LESSON_GENERATED",
+    entity: "Article",
+    entityId: id.data,
+    details: { grammar: outcome.grammar, phrases: outcome.phrases, dropped: outcome.dropped.length },
+  });
+  revalidatePublicContent();
+  return {
+    success: true,
+    data: {
+      message:
+        `Đã lưu ${outcome.grammar} điểm ngữ pháp và ${outcome.phrases} cụm từ.` +
+        (outcome.dropped.length > 0 ? ` Bỏ ${outcome.dropped.length} mục không khớp với bài.` : ""),
+    },
+  };
+}
+
+/** Hands the lesson of one article to Muse through the job queue. */
+export async function queueLessonAction(articleId: unknown): Promise<ActionResult<{ message: string }>> {
+  const admin = await requireAdmin();
+  const id = articleIdSchema.safeParse(articleId);
+  if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
+  if (!isWorkerQueueEnabled()) return { success: false, error: QUEUE_OFF };
+
+  const limit = await rateLimit(`ai-queue:${admin.id}`, QUEUE_REQUESTS_PER_HOUR, 60 * 60);
+  if (!limit.success) return { success: false, error: "Bạn đã gửi quá nhiều yêu cầu trong một giờ qua. Vui lòng thử lại sau." };
+
+  let outcome;
+  try {
+    outcome = await enqueueLessonJob(id.data);
+  } catch (error) {
+    console.error("Could not queue the lesson:", error);
+    return { success: false, error: "Không gửi được việc cho Muse. Vui lòng thử lại." };
+  }
+  if (outcome.status === "not_found") return { success: false, error: "Không tìm thấy bài viết hoặc bài chưa có câu nào." };
+  if (outcome.status === "already_queued") {
+    return { success: false, error: "Điểm ngữ pháp và cụm từ của bài này đang chờ Muse soạn." };
+  }
+
+  await logAudit({ userId: admin.id, action: "ARTICLE_LESSON_QUEUED", entity: "Article", entityId: id.data, details: {} });
+  return { success: true, data: { message: "Đã gửi bài cho Muse soạn điểm ngữ pháp và cụm từ. Muse sẽ làm ở lượt chạy tới." } };
 }
