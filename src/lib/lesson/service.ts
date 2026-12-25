@@ -42,6 +42,7 @@ async function readSource(db: Db, articleId: string) {
           vocabularies: {
             select: {
               id: true,
+              vocabularyId: true,
               startOffset: true,
               endOffset: true,
               vocabulary: { select: { word: true, normalizedLemma: true } },
@@ -56,7 +57,9 @@ async function readSource(db: Db, articleId: string) {
   // Phrases of the lesson before are replaced, so they do not count as taken.
   const previous = new Set(article.lesson?.phraseLinkIds ?? []);
   const known = new Set<string>();
+  const previousVocabularyIds = new Set<string>();
   const sentences: LessonSentence[] = article.sentences.map((s) => {
+    for (const v of s.vocabularies) if (previous.has(v.id)) previousVocabularyIds.add(v.vocabularyId);
     const kept = s.vocabularies.filter((v) => !previous.has(v.id));
     for (const v of kept) {
       known.add(v.vocabulary.normalizedLemma.toLowerCase());
@@ -64,7 +67,7 @@ async function readSource(db: Db, articleId: string) {
     }
     return { id: s.id, textEn: s.textEn, highlights: kept.map((v) => ({ startOffset: v.startOffset, endOffset: v.endOffset })) };
   });
-  return { sentences, known: [...known], previousLinkIds: [...previous] };
+  return { sentences, known: [...known], previousLinkIds: [...previous], previousVocabularyIds: [...previousVocabularyIds] };
 }
 
 /** What the AI is asked for one article. Null when there is no such article or it has no sentence. */
@@ -110,9 +113,11 @@ export class LessonSaveAborted extends Error {}
 /**
  * Saves an AI lesson against the article as it is now: the grammar points
  * whose quote is in the text, and the phrases found in it, which replace the
- * ones the lesson added before. Phrases reuse a Word Bank item with the same
- * lemma and kind. `beforeSave` runs first in the same transaction (the queue
- * closes its job there).
+ * ones the lesson added before. A phrase reuses a Word Bank item only when its
+ * lemma, kind and meaning are the same: "turn to" a topic and "turn to"
+ * begging are two items. Items the lesson made before that nothing uses any
+ * more are deleted. `beforeSave` runs first in the same transaction (the
+ * queue closes its job there).
  */
 export async function saveLesson(
   articleId: string,
@@ -136,7 +141,11 @@ export async function saveLesson(
       const linkIds: string[] = [];
       for (const phrase of plan.phrases) {
         const existing = await tx.vocabulary.findFirst({
-          where: { normalizedLemma: phrase.lemma, kind: phrase.kind },
+          where: {
+            normalizedLemma: phrase.lemma,
+            kind: phrase.kind,
+            meaningVi: { equals: phrase.meaningVi, mode: 'insensitive' },
+          },
           select: { id: true },
         });
         const vocabularyId =
@@ -168,6 +177,18 @@ export async function saveLesson(
           select: { id: true },
         });
         linkIds.push(link.id);
+      }
+
+      if (source.previousVocabularyIds.length > 0) {
+        // Phrases the lesson before added that no sentence and no reader's word list holds now.
+        await tx.vocabulary.deleteMany({
+          where: {
+            id: { in: source.previousVocabularyIds },
+            kind: { not: 'WORD' },
+            sentenceInstances: { none: {} },
+            userSaves: { none: {} },
+          },
+        });
       }
 
       const data = {
