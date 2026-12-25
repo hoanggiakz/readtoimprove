@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LESSON_SYSTEM,
   MAX_PHRASES,
   findQuote,
   lessonOutputSchema,
@@ -115,6 +116,25 @@ describe('planLesson', () => {
     );
     expect(plan.phrases.map((p) => p.lemma)).toEqual(['take over']);
     expect(plan.dropped).toHaveLength(4);
+  });
+
+  it('drops phrases a B1 learner already knows, by list or by the level the AI gave', () => {
+    const basic: LessonSentence = { id: 'b', textEn: 'According to officials, prices rose because of demand and were taken over.', highlights: [] };
+    const plan = planLesson(
+      {
+        grammarPoints: [grammar({ quote: 'prices rose' })],
+        phrases: [
+          phrase({ text: 'According to', lemma: 'according to', kind: 'fixed_expression', cefrLevel: 'B1' }),
+          phrase({ text: 'because of', lemma: 'because of', kind: 'fixed_expression', cefrLevel: 'B2' }),
+          phrase({ text: 'taken over', lemma: 'take over', cefrLevel: 'A2' }),
+        ],
+      },
+      [basic],
+      []
+    );
+    expect(plan.phrases).toEqual([]);
+    expect(plan.dropped.filter((d) => d.includes('too basic'))).toHaveLength(3);
+    expect(LESSON_SYSTEM).toContain('according to, as well as, rather than');
   });
 
   it(`keeps at most ${MAX_PHRASES} phrases`, () => {
