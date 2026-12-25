@@ -1,6 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { englishVoices, voiceLabel } from '@/lib/voices';
+
+export { englishVoices } from '@/lib/voices';
 
 export type ReadAloudStatus = 'idle' | 'playing' | 'paused';
 
@@ -17,15 +20,6 @@ export interface ReadAloudVoice {
 interface Sentence {
   id: string;
   textEn: string;
-}
-
-/** English voices first by accent (US, then UK, then others), then by name. */
-export function englishVoices(): SpeechSynthesisVoice[] {
-  const rank = (v: SpeechSynthesisVoice) => (/^en[-_]US/i.test(v.lang) ? 0 : /^en[-_]GB/i.test(v.lang) ? 1 : 2);
-  return window.speechSynthesis
-    .getVoices()
-    .filter((v) => /^en([-_]|$)/i.test(v.lang))
-    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
 export function readStored(key: string): string | null {
@@ -74,7 +68,7 @@ export function useReadAloud(sentences: Sentence[]) {
 
     const update = () => {
       const list = englishVoices();
-      setVoices(list.map((v) => ({ uri: v.voiceURI, label: `${v.name} (${v.lang})`, lang: v.lang })));
+      setVoices(list.map((v) => ({ uri: v.voiceURI, label: voiceLabel(v), lang: v.lang })));
       setSupported(list.length > 0);
       if (!list.some((v) => v.voiceURI === settings.current.voiceUri)) {
         settings.current.voiceUri = list[0]?.voiceURI ?? null;
