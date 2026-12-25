@@ -7,6 +7,7 @@
  * Safe to run again: it only writes counts worked out from the current text.
  */
 import "dotenv/config";
+import { Prisma } from "@prisma/client";
 import { createPrismaClient } from "../src/lib/prisma";
 import { countWords, lemmaCount } from "../src/lib/reading-fit";
 
@@ -26,14 +27,16 @@ async function main() {
     });
     if (!article) continue;
     const words = countWords(article.sentences.map((s) => s.textEn));
+    const lemmaNames = article.lemmas.map((l) => l.lemma);
+    const counts = article.lemmas.map((l) => lemmaCount(l.forms, words.byKey));
+    // One statement per article: a round trip per lemma is too slow from afar.
     await prisma.$transaction([
       prisma.articleGlossary.update({ where: { articleId }, data: { wordCount: words.total } }),
-      ...article.lemmas.map((l) =>
-        prisma.articleLemma.update({
-          where: { articleId_lemma: { articleId, lemma: l.lemma } },
-          data: { count: lemmaCount(l.forms, words.byKey) },
-        })
-      ),
+      prisma.$executeRaw(Prisma.sql`
+        UPDATE "ArticleLemma" AS al SET count = v.count
+        FROM unnest(${lemmaNames}::text[], ${counts}::int[]) AS v(lemma, count)
+        WHERE al."articleId" = ${articleId} AND al.lemma = v.lemma
+      `),
     ]);
     lemmas += article.lemmas.length;
     console.log(`${article.slug}: ${words.total} words, ${article.lemmas.length} lemmas`);
