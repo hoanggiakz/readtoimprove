@@ -1,4 +1,4 @@
-import { ApiError, FinishReason, GoogleGenAI } from "@google/genai";
+import { ApiError, FinishReason, GoogleGenAI, type Part } from "@google/genai";
 import { z } from "zod/v4";
 import { describeQuotaForAdmin, describeQuotaForLog, readQuotaDetails } from "@/lib/ai/gemini-quota";
 
@@ -59,7 +59,8 @@ export interface GeminiJsonRequest<T> {
   /** Tried in order; the next one only when the previous is overloaded or too slow. */
   models: string[];
   systemInstruction: string;
-  contents: string;
+  /** Text, or parts such as a recording (inlineData) next to the text. */
+  contents: string | Part[];
   schema: z.ZodType<T>;
   /** Defaults to toResponseSchema(schema); pass a precomputed one to avoid rebuilding it. */
   responseJsonSchema?: Record<string, unknown>;

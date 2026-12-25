@@ -6,6 +6,7 @@ import { collectGlossaryKeys, isNameRunKey } from "@/lib/glossary/tokens";
 import { hasQueuedJob } from "@/lib/ai-jobs/sql";
 import { generateGlossary, generateLexemes, type LexemeDraft, type LexemeRequest } from "@/lib/glossary/generate";
 import { hasWordPage, readEntries, type GlossaryEntries, type GlossaryEntry } from "@/lib/glossary/types";
+import { countWords, lemmaCount } from "@/lib/reading-fit";
 
 export { readEntries };
 
@@ -130,15 +131,22 @@ async function saveGlossary(
   const forms = lemmaForms(entries);
   const missing = keys.filter((k) => !entries[k]).length;
   const sourceHash = (missing > 0 ? PARTIAL_HASH_PREFIX : "") + hashSentences(sentences);
+  const words = countWords(sentences);
+  const wordCount = words.total;
   await prisma.$transaction([
     prisma.articleGlossary.upsert({
       where: { articleId },
-      create: { articleId, entries: entries as unknown as Prisma.InputJsonValue, sourceHash, model },
-      update: { entries: entries as unknown as Prisma.InputJsonValue, sourceHash, model },
+      create: { articleId, entries: entries as unknown as Prisma.InputJsonValue, sourceHash, model, wordCount },
+      update: { entries: entries as unknown as Prisma.InputJsonValue, sourceHash, model, wordCount },
     }),
     prisma.articleLemma.deleteMany({ where: { articleId } }),
     prisma.articleLemma.createMany({
-      data: [...forms].map(([lemma, list]) => ({ articleId, lemma, forms: list })),
+      data: [...forms].map(([lemma, list]) => ({
+        articleId,
+        lemma,
+        forms: list,
+        count: lemmaCount(list, words.byKey),
+      })),
     }),
   ]);
   return { missing, lemmas: forms.size };

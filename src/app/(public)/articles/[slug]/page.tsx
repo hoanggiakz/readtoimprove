@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   ArrowLeft,
   BookOpen,
+  Mic,
   PenLine,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -407,22 +408,39 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
         {/* 5b. GRAMMAR POINTS OF THE ARTICLE */}
         <GrammarPoints points={readGrammarPoints(article.lesson?.grammar)} sentences={article.sentences} />
 
-        {/* 5c. LISTENING PRACTICE */}
-        <Link
-          href={`/articles/${article.slug}/dictation`}
-          className="group flex items-center gap-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-5"
-        >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-            <PenLine className="h-5 w-5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold text-foreground">Luyện nghe chép chính tả</span>
-            <span className="block text-xs text-muted-foreground sm:text-sm">
-              Nghe từng câu của bài này rồi gõ lại, máy chỉ ra từng chỗ sai.
+        {/* 5c. LISTENING AND SPEAKING PRACTICE */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Link
+            href={`/articles/${article.slug}/dictation`}
+            className="group flex items-center gap-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-5"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <PenLine className="h-5 w-5" />
             </span>
-          </span>
-          <ChevronLeft className="h-5 w-5 shrink-0 rotate-180 text-primary transition-transform group-hover:translate-x-0.5" />
-        </Link>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-foreground">Luyện nghe chép chính tả</span>
+              <span className="block text-xs text-muted-foreground sm:text-sm">
+                Nghe từng câu của bài này rồi gõ lại, máy chỉ ra từng chỗ sai.
+              </span>
+            </span>
+            <ChevronLeft className="h-5 w-5 shrink-0 rotate-180 text-primary transition-transform group-hover:translate-x-0.5" />
+          </Link>
+          <Link
+            href={`/articles/${article.slug}/shadowing`}
+            className="group flex items-center gap-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-5"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <Mic className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-foreground">Luyện nói nhại giọng</span>
+              <span className="block text-xs text-muted-foreground sm:text-sm">
+                Nghe câu, ghi âm giọng mình, nghe lại để so và nhờ AI chấm phát âm.
+              </span>
+            </span>
+            <ChevronLeft className="h-5 w-5 shrink-0 rotate-180 text-primary transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
 
         {/* 6. EDUCATIONAL FAIR USE NOTICE & FOOTER ATTRIBUTION */}
         <footer className="pt-8 border-t border-border/60 space-y-4">

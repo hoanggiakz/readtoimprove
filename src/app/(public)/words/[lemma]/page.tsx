@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen, ChevronLeft, Info } from 'lucide-react';
 import { CefrBadge } from '@/components/ui/cefr-badge';
 import { JsonLd } from '@/components/seo/json-ld';
 import { SpeakWordButton } from '@/components/reader/speak-word-button';
+import { KnownWordButton } from '@/components/learner/known-word-button';
 import { getWordPageData, type WordPageData, type WordSighting } from '@/lib/lexicon/queries';
 import { wordHref } from '@/lib/glossary/tokens';
 
@@ -135,6 +136,7 @@ export default async function WordPage({ params }: WordPageProps) {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">{lemma}</h1>
           <SpeakWordButton text={lemma} />
+          <KnownWordButton lemma={lemma} className="px-2.5 py-1 text-xs" />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           {ipa && <span className="font-mono">/{ipa.replace(/^\/|\/$/g, '')}/</span>}

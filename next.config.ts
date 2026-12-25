@@ -16,6 +16,8 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
+      // The shadowing page plays back the learner's own recording (a blob: URL).
+      "media-src 'self' blob:",
       "connect-src 'self' https://*.upstash.io",
       // The YouTube player in listening lessons (src/lib/youtube.ts).
       "frame-src https://www.youtube-nocookie.com",
@@ -42,7 +44,9 @@ const securityHeaders = [
   },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+    // microphone=(self): the shadowing page records the learner; no embedded
+    // frame from another site may use the microphone.
+    value: "camera=(), microphone=(self), geolocation=(), browsing-topics=()",
   },
 ];
 
