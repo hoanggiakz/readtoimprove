@@ -9,11 +9,36 @@ import type { VocabularyKind } from '@prisma/client';
  */
 
 /** Bump to make every article's lesson out of date (for a new prompt). */
-export const LESSON_VERSION = 3;
+export const LESSON_VERSION = 4;
 export const MAX_GRAMMAR_POINTS = 2;
 export const MAX_PHRASES = 12;
 
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+
+/** Phrases a B1 learner already knows; left out even when the AI picks them. */
+export const BASIC_PHRASES = [
+  'according to',
+  'as well as',
+  'rather than',
+  'instead of',
+  'because of',
+  'such as',
+  'in order to',
+  'more than',
+  'at the end of',
+  'come from',
+  'ask for',
+  'focus on',
+  'based on',
+  'up to',
+  'look for',
+  'a lot of',
+  'at the same time',
+  'for example',
+  'so far',
+  'in addition',
+];
+const BASIC = new Set(BASIC_PHRASES);
 export const LESSON_PHRASE_KINDS = ['phrasal_verb', 'fixed_expression'] as const;
 
 const example = {
@@ -65,6 +90,7 @@ export const LESSON_SYSTEM = `You prepare a short lesson for Vietnamese learners
 - Pick only units a learner's dictionary lists as one entry or a set phrase: phrasal verbs (result in, call for), prepositional phrases (in response to, as of, until further notice), idioms, and strong fixed collocations (take effect, raise concerns).
 - Leave out free combinations whose words keep their ordinary meaning and that only fit this article: "per transaction", "across the city", "on the import side", "rank near the top", "set thresholds for", "face penalties". Also leave out single words and names.
 - Leave out noun phrases and terms (noun + noun, adjective + noun), even common or technical ones: "press conference", "trading session", "administrative procedures", "open market operations", "economic growth", "at reasonable costs". Those belong in the word list, not here. A phrase here works like a verb, a preposition, a linking word or an idiom.
+- Leave out basic phrases a B1 learner already knows (${BASIC_PHRASES.slice(0, 12).join(', ')}…) and plain combinations that are not set phrases ("keep working", "made from", "hundreds of thousands of"). Choose phrases at B1-C1 level; a phrase you would rate A1 or A2 does not belong here.
 - Fewer good phrases are better than twelve weak ones.
 - Leave out phrases listed under ALREADY IN THE WORD BANK.
 - text: the phrase exactly as written in that sentence, one unbroken run of words (leave out a phrasal verb split by its object, like "pushed the plan back").
@@ -226,6 +252,10 @@ export function planLesson(output: LessonOutput, sentences: LessonSentence[], kn
     const label = `phrase "${clip(phrase.text, 60)}"`;
     if (!lemma || !meaningVi || !/\s/.test(lemma)) {
       dropped.push(`${label}: needs a lemma of two or more words and a meaningVi`);
+      continue;
+    }
+    if (BASIC.has(lemma) || phrase.cefrLevel === 'A1' || phrase.cefrLevel === 'A2') {
+      dropped.push(`${label}: too basic for this list`);
       continue;
     }
     if (known.has(lemma)) {
