@@ -5,6 +5,7 @@ This directory contains API specifications and contracts for **ReadToImprove**.
 
 - `openapi.yaml`: OpenAPI 3.1.0 specification defining public API contracts.
 - `ai-jobs.md`: the job queue an outside AI worker polls to write glossaries and dictionary entries.
+- `audio-jobs.md`: the separate queue the audio worker polls to read articles aloud and upload the MP3s.
 
 ## Incremental Specification Strategy
 1. **Phase 08 Initiation**: `openapi.yaml` is initiated in Phase 08 focusing on the public Search & Autocomplete API surfaces (`/api/search` and `/api/search/suggestions`).

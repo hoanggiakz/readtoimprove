@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { revalidatePublicContent } from "@/lib/public-cache";
 import { queueStudyData } from "@/lib/glossary/auto";
+import { queueAudio } from "@/lib/audio/auto";
 import { ArticleStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAudit } from "@/lib/security";
@@ -97,7 +98,10 @@ export async function createArticleAction(rawInput: unknown): Promise<ActionResu
 
   revalidatePath("/secure-console-x7/articles");
   revalidatePublicContent();
-  if (article.status === ArticleStatus.PUBLISHED) queueStudyData(article.id);
+  if (article.status === ArticleStatus.PUBLISHED) {
+    queueStudyData(article.id);
+    queueAudio(article.id);
+  }
   return { success: true, data: { id: article.id, slug: article.slug } };
 }
 
@@ -188,7 +192,10 @@ export async function updateArticleAction(
   revalidatePath("/secure-console-x7/articles");
   revalidatePath(`/secure-console-x7/articles/${id}/edit`);
   revalidatePublicContent();
-  if (updated.status === ArticleStatus.PUBLISHED) queueStudyData(updated.id);
+  if (updated.status === ArticleStatus.PUBLISHED) {
+    queueStudyData(updated.id);
+    queueAudio(updated.id);
+  }
   return { success: true, data: { id: updated.id, slug: updated.slug } };
 }
 
@@ -320,7 +327,10 @@ export async function setArticleStatusAction(
   revalidatePath("/secure-console-x7/articles");
   revalidatePublicContent();
   // Make the tap-to-translate glossary right away instead of at the next hourly run.
-  if (targetStatus === ArticleStatus.PUBLISHED) queueStudyData(articleId);
+  if (targetStatus === ArticleStatus.PUBLISHED) {
+    queueStudyData(articleId);
+    queueAudio(articleId);
+  }
   return { success: true, data: { id: updated.id, status: updated.status } };
 }
 
@@ -392,6 +402,7 @@ export async function createSentenceAction(rawInput: unknown): Promise<ActionRes
 
   revalidatePath(`/secure-console-x7/articles/${articleId}/sentences`);
   revalidatePublicContent();
+  queueAudio(articleId);
   return { success: true, data: { id: sentence.id } };
 }
 
@@ -444,6 +455,8 @@ export async function updateSentenceAction(rawInput: unknown): Promise<ActionRes
 
   revalidatePath(`/secure-console-x7/articles/${existing.articleId}/sentences`);
   revalidatePublicContent();
+  // Only the English text is read aloud: a translation edit keeps the audio.
+  if (textEn !== existing.textEn) queueAudio(existing.articleId);
   return { success: true, data: { id: updated.id } };
 }
 
@@ -535,6 +548,7 @@ export async function deleteSentenceAction(id: string): Promise<ActionResult<{ i
 
   revalidatePath(`/secure-console-x7/articles/${articleId}/sentences`);
   revalidatePublicContent();
+  queueAudio(articleId);
   return { success: true, data: { id } };
 }
 
@@ -583,6 +597,7 @@ export async function reorderSentencesAction(rawInput: unknown): Promise<ActionR
 
   revalidatePath(`/secure-console-x7/articles/${articleId}/sentences`);
   revalidatePublicContent();
+  queueAudio(articleId);
   return { success: true, data: { articleId } };
 }
 

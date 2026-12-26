@@ -1,5 +1,5 @@
 import { z } from "zod/v4";
-import { Prisma, type AiJob } from "@prisma/client";
+import { Prisma, type AiJob, type AiJobKind } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { revalidatePublicContent } from "@/lib/public-cache";
 import {
@@ -179,9 +179,12 @@ function toWorkerJob(row: ClaimedRow): WorkerJob {
   };
 }
 
-/** Claims that ran out go back to the queue, or fail for good after MAX_ATTEMPTS. */
-async function releaseExpiredLeases(now: Date): Promise<void> {
-  const expired = { status: "CLAIMED" as const, leaseUntil: { lt: now } };
+/**
+ * Claims that ran out go back to the queue, or fail for good after
+ * MAX_ATTEMPTS. Without `kind`, jobs of every kind (audio ones included).
+ */
+export async function releaseExpiredLeases(now: Date, kind?: AiJobKind): Promise<void> {
+  const expired = { status: "CLAIMED" as const, leaseUntil: { lt: now }, ...(kind ? { kind } : {}) };
   const cleared = { leaseToken: null, leaseUntil: null, error: "Hết thời gian giữ job mà worker chưa trả kết quả." };
   await prisma.aiJob.updateMany({
     where: { ...expired, attempts: { gte: MAX_ATTEMPTS } },
@@ -190,9 +193,10 @@ async function releaseExpiredLeases(now: Date): Promise<void> {
   await prisma.aiJob.updateMany({ where: expired, data: { ...cleared, status: "PENDING" } });
 }
 
-async function deleteOldJobs(now: Date): Promise<void> {
+export async function deleteOldJobs(now: Date, kind?: AiJobKind): Promise<void> {
   await prisma.aiJob.deleteMany({
     where: {
+      ...(kind ? { kind } : {}),
       status: { in: ["DONE", "FAILED"] },
       updatedAt: { lt: new Date(now.getTime() - KEEP_FINISHED_DAYS * 24 * 60 * 60 * 1000) },
     },
@@ -382,10 +386,21 @@ export function workerModelLabel(raw: unknown): string {
 
 type LeaseCheck = { ok: true; job: AiJob } | { ok: false; reason: "not_found" | "lease_lost" };
 
+/**
+ * Which worker a job belongs to: AUDIO jobs to the audio worker
+ * (/api/audio-jobs), every other kind to the AI worker (/api/ai-jobs). To the
+ * other worker a job does not exist.
+ */
+export type JobScope = "ai" | "audio";
+
+function inScope(kind: AiJobKind, scope: JobScope): boolean {
+  return (kind === "AUDIO") === (scope === "audio");
+}
+
 /** The job, if the caller still holds its claim. */
-async function heldJob(id: string, leaseToken: string, now: Date): Promise<LeaseCheck> {
+export async function heldJob(id: string, leaseToken: string, now: Date, scope: JobScope = "ai"): Promise<LeaseCheck> {
   const job = await prisma.aiJob.findUnique({ where: { id } });
-  if (!job) return { ok: false, reason: "not_found" };
+  if (!job || !inScope(job.kind, scope)) return { ok: false, reason: "not_found" };
   const held = job.status === "CLAIMED" && job.leaseToken === leaseToken && job.leaseUntil !== null && job.leaseUntil > now;
   return held ? { ok: true, job } : { ok: false, reason: "lease_lost" };
 }
@@ -428,6 +443,8 @@ export async function submitResult({
   const label = workerModelLabel(model);
 
   if (job.kind === "ARTICLE") return submitArticle(job, leaseToken, output, label, now);
+  // heldJob already hides audio jobs from this queue; this keeps them out of the dictionary path below.
+  if (job.kind === "AUDIO") return { status: "not_found" };
   if (job.kind === "LESSON") return submitLesson(job, leaseToken, output, label, now);
 
   let saved = 0;
@@ -613,13 +630,15 @@ export async function failJob({
   id,
   leaseToken,
   reason,
+  scope = "ai",
 }: {
   id: string;
   leaseToken: string;
   reason?: unknown;
+  scope?: JobScope;
 }): Promise<FailOutcome> {
   const now = new Date();
-  const check = await heldJob(id, leaseToken, now);
+  const check = await heldJob(id, leaseToken, now, scope);
   if (!check.ok) return { status: check.reason };
   const willRetry = check.job.attempts < MAX_ATTEMPTS;
   const message = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim().slice(0, 500) : "";
@@ -636,11 +655,14 @@ export async function failJob({
   return { status: "released", willRetry };
 }
 
-/** Jobs by kind and status, for the worker to see how much is left. */
+/** Jobs by kind and status, for the worker to see how much is left. Audio jobs are not the AI worker's and are left out. */
 export async function queueStats(): Promise<Record<WorkerJobKind, Record<string, number>>> {
   const rows = await prisma.aiJob.groupBy({ by: ["kind", "status"], _count: { _all: true } });
   const stats: Record<WorkerJobKind, Record<string, number>> = { glossary: {}, lexeme: {}, article: {}, lesson: {} };
-  for (const row of rows) stats[WORKER_KIND[row.kind]][row.status.toLowerCase()] = row._count._all;
+  for (const row of rows) {
+    if (row.kind === "AUDIO") continue;
+    stats[WORKER_KIND[row.kind]][row.status.toLowerCase()] = row._count._all;
+  }
   return stats;
 }
 

@@ -67,6 +67,7 @@ import {
   enqueueLessonJob,
   enqueueLexemeJobs,
   failJob,
+  queueStats,
   submitResult,
   workerModelLabel,
 } from "@/lib/ai-jobs/queue";
@@ -660,5 +661,50 @@ describe("lesson jobs", () => {
     expect(await enqueueLessonJob("article0001")).toEqual({ status: "already_queued" });
     mockLesson.lessonJobInput.mockResolvedValue(null);
     expect(await enqueueLessonJob("gone")).toEqual({ status: "not_found" });
+  });
+});
+
+describe("audio jobs, which belong to the audio worker", () => {
+  const audioRow = {
+    id: "job0000000009",
+    kind: "AUDIO",
+    payload: { articleId: "article0001", contentHash: "a".repeat(64), voice: "af_heart", version: 1 },
+    leaseToken: TOKEN,
+    leaseUntil: later(),
+    attempts: 1,
+  };
+
+  /** Every value bound into the claim's SQL, the kinds list included. */
+  function claimValues(): unknown[] {
+    const call = mockPrisma.$queryRaw.mock.calls.find((c) => (c[0] as unknown as string[]).join("?").includes("SKIP LOCKED"))!;
+    return (call as unknown[]).slice(1).flatMap((v) => (v && typeof v === "object" && "values" in v ? (v as { values: unknown[] }).values : [v]));
+  }
+
+  it("are never handed to Muse, whatever kinds it asks for", async () => {
+    await claimJobs({ limit: 3 });
+    expect(claimValues()).toEqual(expect.arrayContaining(["GLOSSARY", "LEXEME", "ARTICLE", "LESSON"]));
+    expect(claimValues()).not.toContain("AUDIO");
+  });
+
+  it("cannot be answered or given back through Muse's routes", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...audioRow, status: "CLAIMED" });
+    expect(await submitResult({ id: audioRow.id, leaseToken: TOKEN, output: { entries: [] } })).toEqual({ status: "not_found" });
+    expect(await failJob({ id: audioRow.id, leaseToken: TOKEN, reason: "x" })).toEqual({ status: "not_found" });
+    expect(mockPrisma.aiJob.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("can be given back by the audio worker, and Muse's jobs cannot", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValueOnce({ ...audioRow, status: "CLAIMED" });
+    expect(await failJob({ id: audioRow.id, leaseToken: TOKEN, scope: "audio" })).toEqual({ status: "released", willRetry: true });
+    mockPrisma.aiJob.findUnique.mockResolvedValueOnce(held(glossaryRow));
+    expect(await failJob({ id: glossaryRow.id, leaseToken: TOKEN, scope: "audio" })).toEqual({ status: "not_found" });
+  });
+
+  it("are left out of the counts Muse sees", async () => {
+    mockPrisma.aiJob.groupBy.mockResolvedValueOnce([
+      { kind: "GLOSSARY", status: "PENDING", _count: { _all: 2 } },
+      { kind: "AUDIO", status: "PENDING", _count: { _all: 5 } },
+    ] as never);
+    expect(await queueStats()).toEqual({ glossary: { pending: 2 }, lexeme: {}, article: {}, lesson: {} });
   });
 });

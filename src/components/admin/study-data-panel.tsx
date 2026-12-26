@@ -1,12 +1,13 @@
 "use client";
 
 import React from "react";
-import { Bot, BookA, GraduationCap, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { AudioLines, Bot, BookA, GraduationCap, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import {
   generateGlossaryAction,
   generateLessonAction,
   generateLexemesAction,
   getStudyDataStatusAction,
+  queueAudioAction,
   queueGlossaryAction,
   queueLessonAction,
   queueLexemesAction,
@@ -17,10 +18,16 @@ interface StudyDataPanelProps {
   articleId: string;
 }
 
-type Job = null | "glossary" | "lexemes" | "lesson";
+type Job = null | "glossary" | "lexemes" | "lesson" | "audio";
 
 /** How often the panel looks again while Muse still has work for this article. */
 const QUEUE_POLL_MS = 30_000;
+
+/** 247.2 → "4:07". */
+function formatDuration(seconds: number): string {
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 
 export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
   const [status, setStatus] = React.useState<StudyDataView | null>(null);
@@ -117,6 +124,23 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
     [articleId, refresh]
   );
 
+  /** Puts the article in the audio worker's queue, published or a draft. */
+  const makeAudio = React.useCallback(async () => {
+    setJob("audio");
+    setError(null);
+    setMessage(null);
+    try {
+      const result = await queueAudioAction(articleId);
+      if (result.success && result.data) setMessage(result.data.message);
+      else setError(result.error ?? "Không đưa được bài vào hàng đợi audio.");
+    } catch {
+      setError("Đã xảy ra lỗi kết nối. Vui lòng thử lại.");
+    } finally {
+      setJob(null);
+      await refresh();
+    }
+  }, [articleId, refresh]);
+
   const makeLesson = React.useCallback(async () => {
     setJob("lesson");
     setError(null);
@@ -146,11 +170,14 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
   const queue = status?.queue ?? null;
   const museWaiting = queue !== null && queue.glossaryJobs + queue.lexemeJobs + queue.lessonJobs > 0;
   const lessonQueued = (queue?.lessonJobs ?? 0) > 0;
+  const audio = status?.audio ?? null;
+  const audioQueued = audio?.job != null;
+  const waiting = museWaiting || audioQueued;
   React.useEffect(() => {
-    if (!museWaiting) return;
+    if (!waiting) return;
     const timer = window.setInterval(() => void refresh(), QUEUE_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [museWaiting, refresh]);
+  }, [waiting, refresh]);
 
   const busy = job !== null;
   const glossaryQueued = (queue?.glossaryJobs ?? 0) > 0;
@@ -168,7 +195,9 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
         {busy && (
           <span className="inline-flex items-center gap-1.5 text-xs text-sky-300">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {queue
+            {job === "audio"
+              ? "Đang đưa vào hàng đợi audio…"
+              : queue
               ? "Đang gửi cho Muse…"
               : job === "glossary"
                 ? "Đang tạo bảng tra…"
@@ -219,6 +248,22 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
               ) : (
                 <span className="text-slate-500">không có việc nào đang chờ</span>
               )}
+            </li>
+          )}
+          {audio && (
+            <li className="sm:col-span-2">
+              Audio:{" "}
+              <span className={audio.state === "ready" ? "text-emerald-400" : "text-amber-400"}>
+                {audio.state === "none"
+                  ? "chưa có"
+                  : `${audio.state === "stale" ? "đã cũ (câu tiếng Anh đã được sửa)" : "đã có"}${
+                      audio.duration ? `, dài ${formatDuration(audio.duration)}` : ""
+                    }`}
+              </span>
+              {audio.job && (
+                <span className="text-sky-300">{audio.job === "claimed" ? " · worker đang đọc" : " · đang chờ trong hàng đợi"}</span>
+              )}
+              {audio.failed && <span className="text-rose-400"> · lần trước lỗi: {audio.failed}</span>}
             </li>
           )}
         </ul>
@@ -279,6 +324,18 @@ export function StudyDataPanel({ articleId }: StudyDataPanelProps) {
           {queue ? "Nhờ Muse " : ""}
           {status?.lesson.hasLesson ? (queue ? "soạn lại" : "Soạn lại") : queue ? "soạn" : "Soạn"} ngữ pháp & cụm từ
         </button>
+        {audio && (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={busy || audioQueued || audio.state === "ready"}
+            title={audio.state === "ready" ? "Audio đã khớp với nội dung tiếng Anh hiện tại." : undefined}
+            onClick={() => void makeAudio()}
+          >
+            <AudioLines className="h-3.5 w-3.5" />
+            {audio.state === "none" ? "Tạo audio" : "Tạo lại audio"}
+          </button>
+        )}
       </div>
 
       {message && <p className="text-xs text-slate-300">{message}</p>}

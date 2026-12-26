@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ArticleStatus } from "@prisma/client";
 
-const { mockPrisma, mockLogAudit, mockRevalidatePath } = vi.hoisted(() => ({
+const { mockPrisma, mockLogAudit, mockRevalidatePath, mockQueueAudio } = vi.hoisted(() => ({
   mockPrisma: {
     article: {
       findMany: vi.fn(),
@@ -13,11 +13,13 @@ const { mockPrisma, mockLogAudit, mockRevalidatePath } = vi.hoisted(() => ({
   },
   mockLogAudit: vi.fn().mockResolvedValue(undefined),
   mockRevalidatePath: vi.fn(),
+  mockQueueAudio: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/security", () => ({ logAudit: mockLogAudit }));
 vi.mock("next/cache", () => ({ revalidatePath: mockRevalidatePath }));
+vi.mock("@/lib/audio/auto", () => ({ queueAudio: mockQueueAudio }));
 
 import { publishDueArticles } from "@/lib/scheduled-publishing";
 
@@ -91,6 +93,8 @@ describe("publishDueArticles", () => {
     const paths = mockRevalidatePath.mock.calls.map((c) => c[0]);
     expect(paths).toContain("/articles/still-due");
     expect(paths).not.toContain("/articles/archived-meanwhile");
+    // Audio is queued only for what this run published.
+    expect(mockQueueAudio).toHaveBeenCalledWith(["a1"]);
   });
 
   it("writes no audit entry when an overlapping run already published everything", async () => {
