@@ -102,6 +102,17 @@ model Article {
   canonicalUrl    String?
   ogImage         String?
 
+  // The English sentences read aloud (scripts/audio, /api/audio-jobs). Saved
+  // only together, by the audio worker; audioHash is the content hash of the
+  // sentences, voice and script version the file was made from
+  // (src/lib/audio/content.ts). Null when the article has no audio yet.
+  audioUrl      String?
+  // [{ id, start, end }] in seconds, one per sentence, in order.
+  audioTimings  Json?
+  audioDuration Float?
+  audioVoice    String?
+  audioHash     String?
+
   // Relations
   categories       ArticleCategory[]
   sentences        Sentence[]
@@ -427,6 +438,9 @@ enum AiJobKind {
   ARTICLE
   // Grammar points and phrases of an article (ArticleLesson).
   LESSON
+  // The article read aloud (Article.audio*). Only the audio worker sees these
+  // (/api/audio-jobs); /api/ai-jobs never hands them out.
+  AUDIO
 }
 
 enum AiJobStatus {

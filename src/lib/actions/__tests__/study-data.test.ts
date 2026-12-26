@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mockStatus, mockRevalidate, mockQueue, mockLesson } = vi.hoisted(
+const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mockStatus, mockRevalidate, mockQueue, mockLesson, mockAudio } = vi.hoisted(
   () => ({
     mockRequireAdmin: vi.fn(),
     mockLogAudit: vi.fn(),
@@ -18,6 +18,7 @@ const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mock
       lesson: vi.fn(),
     },
     mockLesson: { build: vi.fn(), status: vi.fn() },
+    mockAudio: { enabled: vi.fn(() => false), status: vi.fn(), enqueue: vi.fn() },
   })
 );
 
@@ -37,12 +38,15 @@ vi.mock("@/lib/ai-jobs/queue", () => ({
   enqueueLessonJob: mockQueue.lesson,
 }));
 vi.mock("@/lib/lesson/service", () => ({ buildArticleLesson: mockLesson.build, getLessonStatus: mockLesson.status }));
+vi.mock("@/lib/audio/auth", () => ({ isAudioQueueEnabled: mockAudio.enabled }));
+vi.mock("@/lib/audio/queue", () => ({ articleAudioStatus: mockAudio.status, enqueueAudio: mockAudio.enqueue }));
 
 import {
   generateGlossaryAction,
   generateLessonAction,
   generateLexemesAction,
   getStudyDataStatusAction,
+  queueAudioAction,
   queueGlossaryAction,
   queueLessonAction,
   queueLexemesAction,
@@ -143,11 +147,14 @@ describe("study data through Muse's queue", () => {
   it("add the queued jobs to the status, and nothing when the queue is off", async () => {
     expect(await getStudyDataStatusAction(ID)).toEqual({
       success: true,
-      data: { hasGlossary: true, lesson: LESSON, queue: { glossaryJobs: 1, glossaryClaimed: false, lexemeJobs: 2 } },
+      data: { hasGlossary: true, lesson: LESSON, queue: { glossaryJobs: 1, glossaryClaimed: false, lexemeJobs: 2 }, audio: null },
     });
     mockQueue.enabled.mockReturnValue(false);
     mockQueue.status.mockClear();
-    expect(await getStudyDataStatusAction(ID)).toEqual({ success: true, data: { hasGlossary: true, lesson: LESSON, queue: null } });
+    expect(await getStudyDataStatusAction(ID)).toEqual({
+      success: true,
+      data: { hasGlossary: true, lesson: LESSON, queue: null, audio: null },
+    });
     expect(mockQueue.status).not.toHaveBeenCalled();
   });
 
@@ -228,5 +235,54 @@ describe("lesson actions", () => {
     expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "ARTICLE_LESSON_QUEUED" }));
     mockQueue.lesson.mockResolvedValue({ status: "already_queued" });
     expect((await queueLessonAction(ID)).success).toBe(false);
+  });
+});
+
+describe("audio actions", () => {
+  const AUDIO = { state: "none", duration: null, url: null, job: null, failed: null };
+
+  beforeEach(() => {
+    mockAudio.enabled.mockReturnValue(true);
+    mockAudio.status.mockResolvedValue(AUDIO);
+    mockAudio.enqueue.mockResolvedValue({ status: "queued", contentHash: "a".repeat(64) });
+  });
+
+  it("add the audio to the status only while the audio queue is on", async () => {
+    expect((await getStudyDataStatusAction(ID)).data?.audio).toEqual(AUDIO);
+    mockAudio.enabled.mockReturnValue(false);
+    mockAudio.status.mockClear();
+    expect((await getStudyDataStatusAction(ID)).data?.audio).toBeNull();
+    expect(mockAudio.status).not.toHaveBeenCalled();
+  });
+
+  it("queue an article, drafts included, and record it", async () => {
+    const result = await queueAudioAction(ID);
+    expect(result.success).toBe(true);
+    // No publishedOnly: an admin may make audio for a draft.
+    expect(mockAudio.enqueue).toHaveBeenCalledWith(ID);
+    expect(mockRateLimit).toHaveBeenCalledWith("audio-queue:admin-1", 30, 3600);
+    expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "ARTICLE_AUDIO_QUEUED", entityId: ID }));
+  });
+
+  it("explain audio that is already queued, up to date, or has nothing to read", async () => {
+    mockAudio.enqueue.mockResolvedValueOnce({ status: "already_queued" });
+    expect((await queueAudioAction(ID)).error).toContain("đã nằm trong hàng đợi");
+    mockAudio.enqueue.mockResolvedValueOnce({ status: "up_to_date" });
+    expect((await queueAudioAction(ID)).data?.message).toContain("đã khớp");
+    mockAudio.enqueue.mockResolvedValueOnce({ status: "empty" });
+    expect((await queueAudioAction(ID)).error).toContain("chưa có câu");
+    mockAudio.enqueue.mockResolvedValueOnce({ status: "not_found" });
+    expect((await queueAudioAction(ID)).error).toBe("Không tìm thấy bài viết.");
+    expect(mockLogAudit).not.toHaveBeenCalled();
+  });
+
+  it("refuse when the audio queue is off, the id is bad or the admin asks too often", async () => {
+    mockAudio.enabled.mockReturnValue(false);
+    expect((await queueAudioAction(ID)).error).toContain("AUDIO_WORKER_SECRET");
+    mockAudio.enabled.mockReturnValue(true);
+    expect((await queueAudioAction("../x")).error).toBe("Mã bài viết không hợp lệ.");
+    mockRateLimit.mockResolvedValueOnce({ success: false });
+    expect((await queueAudioAction(ID)).error).toContain("quá nhiều");
+    expect(mockAudio.enqueue).not.toHaveBeenCalled();
   });
 });

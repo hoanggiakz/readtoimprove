@@ -3,6 +3,7 @@ import { revalidatePublicContent } from "@/lib/public-cache";
 import { ArticleStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/security";
+import { queueAudio } from "@/lib/audio/auto";
 
 export type ScheduledPublishTrigger = "ADMIN_MANUAL" | "CRON";
 
@@ -82,6 +83,7 @@ export async function publishDueArticles(options: {
     revalidatePath(`/articles/${article.slug}`);
   }
   revalidatePublicContent();
+  queueAudio(articleIds);
 
   return { publishedCount: articleIds.length, articleIds };
 }

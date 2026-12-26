@@ -1,0 +1,13 @@
+# Audio of articles with Kokoro-82M on CPU (scripts/audio/generate.py).
+# Python 3.12. Also needs ffmpeg, ffprobe and espeak-ng on PATH:
+#   sudo apt-get install -y ffmpeg espeak-ng
+#   pip install -r scripts/audio/requirements.txt
+# The CPU build of PyTorch is far smaller than the default (CUDA) one.
+# Not newer: misaki[en] brings spacy-curated-transformers, which calls
+# torch.jit.script, gone from torch 2.16.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.9.1+cpu
+kokoro==0.9.4
+misaki[en]==0.9.4
+soundfile==0.14.0
+numpy==2.5.5

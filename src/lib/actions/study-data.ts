@@ -23,6 +23,8 @@ import {
   type ArticleQueueStatus,
 } from "@/lib/ai-jobs/queue";
 import { buildArticleLesson, getLessonStatus, type LessonStatus } from "@/lib/lesson/service";
+import { isAudioQueueEnabled } from "@/lib/audio/auth";
+import { articleAudioStatus, enqueueAudio, type ArticleAudioStatus } from "@/lib/audio/queue";
 
 /** Glossary builds per admin per hour; one is a few Gemini requests. */
 const GLOSSARY_BUILDS_PER_HOUR = 30;
@@ -39,20 +41,28 @@ function aiError(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/** The study data of an article, its lesson, and, when Muse writes them, the jobs still waiting for it. */
-export type StudyDataView = StudyDataStatus & { lesson: LessonStatus; queue: ArticleQueueStatus | null };
+/**
+ * The study data of an article, its lesson, when Muse writes them the jobs
+ * still waiting for it, and its audio (null while the audio queue is off).
+ */
+export type StudyDataView = StudyDataStatus & {
+  lesson: LessonStatus;
+  queue: ArticleQueueStatus | null;
+  audio: ArticleAudioStatus | null;
+};
 
 export async function getStudyDataStatusAction(articleId: unknown): Promise<ActionResult<StudyDataView>> {
   await requireAdmin();
   const id = articleIdSchema.safeParse(articleId);
   if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
   try {
-    const [status, lesson, queue] = await Promise.all([
+    const [status, lesson, queue, audio] = await Promise.all([
       getStudyDataStatus(id.data),
       getLessonStatus(id.data),
       isWorkerQueueEnabled() ? articleQueueStatus(id.data) : Promise.resolve(null),
+      isAudioQueueEnabled() ? articleAudioStatus(id.data) : Promise.resolve(null),
     ]);
-    return { success: true, data: { ...status, lesson, queue } };
+    return { success: true, data: { ...status, lesson, queue, audio } };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : "Không đọc được trạng thái bảng tra." };
   }
@@ -271,4 +281,42 @@ export async function queueLessonAction(articleId: unknown): Promise<ActionResul
 
   await logAudit({ userId: admin.id, action: "ARTICLE_LESSON_QUEUED", entity: "Article", entityId: id.data, details: {} });
   return { success: true, data: { message: "Đã gửi bài cho Muse soạn điểm ngữ pháp và cụm từ. Muse sẽ làm ở lượt chạy tới." } };
+}
+
+/** Audio requests per admin per hour; each one only adds a job to the queue. */
+const AUDIO_REQUESTS_PER_HOUR = 30;
+
+/** Queues the audio of one article, published or a draft, for the audio worker. */
+export async function queueAudioAction(articleId: unknown): Promise<ActionResult<{ message: string }>> {
+  const admin = await requireAdmin();
+  const id = articleIdSchema.safeParse(articleId);
+  if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
+  if (!isAudioQueueEnabled()) {
+    return { success: false, error: "Hàng đợi audio chưa bật: cần AUDIO_WORKER_SECRET và R2_PUBLIC_URL trên máy chủ." };
+  }
+
+  const limit = await rateLimit(`audio-queue:${admin.id}`, AUDIO_REQUESTS_PER_HOUR, 60 * 60);
+  if (!limit.success) return { success: false, error: "Bạn đã gửi quá nhiều yêu cầu trong một giờ qua. Vui lòng thử lại sau." };
+
+  let outcome;
+  try {
+    outcome = await enqueueAudio(id.data);
+  } catch (error) {
+    console.error("Could not queue the audio:", error);
+    return { success: false, error: "Không đưa được bài vào hàng đợi audio. Vui lòng thử lại." };
+  }
+  switch (outcome.status) {
+    case "not_found":
+    case "not_published":
+      return { success: false, error: "Không tìm thấy bài viết." };
+    case "empty":
+      return { success: false, error: "Bài chưa có câu nào để đọc." };
+    case "up_to_date":
+      return { success: true, data: { message: "Audio đã khớp với nội dung tiếng Anh hiện tại, không cần tạo lại." } };
+    case "already_queued":
+      return { success: false, error: "Audio của nội dung này đã nằm trong hàng đợi." };
+  }
+
+  await logAudit({ userId: admin.id, action: "ARTICLE_AUDIO_QUEUED", entity: "Article", entityId: id.data, details: {} });
+  return { success: true, data: { message: "Đã đưa bài vào hàng đợi audio. Worker sẽ đọc ở lượt chạy tới." } };
 }
