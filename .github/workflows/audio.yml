@@ -1,0 +1,99 @@
+name: Article audio
+
+# Reads articles aloud with Kokoro-82M (scripts/audio/worker.py), uploads the
+# MP3s to Cloudflare R2 and reports them to the site through /api/audio-jobs
+# (docs/api/audio-jobs.md). A run works through the audio queue until it is
+# empty or the run's limit is reached; whatever is left waits for the next run.
+#
+# By hand: Actions → Article audio → Run workflow (1 article by default).
+# Every day: only while the repository variable AUDIO_SCHEDULE is "on". Each
+# claim also queues published articles that have no audio yet, so turning the
+# daily run on works through the old articles too, AUDIO_MAX_JOBS (default 5)
+# a day.
+#
+# Secrets: AUDIO_WORKER_SECRET (same as on Vercel), R2_ACCOUNT_ID,
+# R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY. Variables: R2_BUCKET, R2_PUBLIC_URL
+# (same as on Vercel), APP_URL.
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_jobs:
+        description: "Most articles in this run"
+        type: number
+        default: 1
+  schedule:
+    # 01:40 UTC = 08:40 in Vietnam, after scheduled publishing at 07:00.
+    # GitHub may start scheduled runs late.
+    - cron: "40 1 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: article-audio
+  cancel-in-progress: false
+
+jobs:
+  audio:
+    if: >-
+      github.repository == 'hoanggiakz/readtoimprove' &&
+      (github.event_name == 'workflow_dispatch' || vars.AUDIO_SCHEDULE == 'on')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      APP_URL: ${{ vars.APP_URL || 'https://readtoimprove.vercel.app' }}
+      AUDIO_WORKER_SECRET: ${{ secrets.AUDIO_WORKER_SECRET }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
+      MAX_JOBS: ${{ inputs.max_jobs || vars.AUDIO_MAX_JOBS || 5 }}
+    steps:
+      # Before installing anything, so a missing setting costs seconds, not minutes.
+      - name: Check settings
+        run: |
+          missing=""
+          for name in AUDIO_WORKER_SECRET R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET R2_PUBLIC_URL; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Not set:$missing (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+          case "$MAX_JOBS" in
+            ''|*[!0-9]*) echo "::error::max_jobs must be a whole number, got '$MAX_JOBS'"; exit 1 ;;
+          esac
+          [ "$MAX_JOBS" -ge 1 ] && [ "$MAX_JOBS" -le 30 ] || { echo "::error::max_jobs must be 1 to 30"; exit 1; }
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/audio
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/audio/requirements.txt
+
+      - name: Install ffmpeg and espeak-ng
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg espeak-ng
+
+      - name: Install Python packages
+        run: pip install --disable-pip-version-check -r scripts/audio/requirements.txt
+
+      # The Kokoro model and voices (about 330 MB) from Hugging Face.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-82m-v1
+
+      - name: Read articles aloud
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          PYTHONUNBUFFERED: "1"
+        run: python scripts/audio/worker.py --max-jobs "$MAX_JOBS" --max-minutes 40
