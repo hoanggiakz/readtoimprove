@@ -1,4 +1,5 @@
-# Audio of articles with Kokoro-82M on CPU (scripts/audio/generate.py).
+# Audio of articles with Kokoro-82M on CPU (scripts/audio/generate.py and
+# worker.py; the worker runs in .github/workflows/audio.yml).
 # Python 3.12. Also needs ffmpeg, ffprobe and espeak-ng on PATH:
 #   sudo apt-get install -y ffmpeg espeak-ng
 #   pip install -r scripts/audio/requirements.txt
@@ -11,3 +12,8 @@ kokoro==0.9.4
 misaki[en]==0.9.4
 soundfile==0.14.0
 numpy==2.5.5
+# misaki loads this spaCy model and, if it is missing, pip-installs it while
+# reading the first sentence; installing it here keeps that out of every run.
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+# Upload to Cloudflare R2 (S3-compatible API), worker.py only.
+boto3==1.45.8

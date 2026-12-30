@@ -27,6 +27,38 @@ browser's voice.
 Until both are set, no audio job is made, the admin panel hides the audio
 line, and every endpoint answers 503.
 
+## The worker (`scripts/audio/worker.py`, `.github/workflows/audio.yml`)
+
+GitHub Actions runs it: by hand (Actions → Article audio → Run workflow,
+1 article by default), and every day at 01:40 UTC only while the repository
+variable `AUDIO_SCHEDULE` is `on` (`AUDIO_MAX_JOBS` articles a day, default 5).
+
+| Name | Kind | Value |
+|---|---|---|
+| `AUDIO_WORKER_SECRET` | secret | same as on Vercel |
+| `R2_ACCOUNT_ID` | secret | the 32-character Cloudflare account id |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | secret | an R2 token that may read and write this bucket only |
+| `R2_BUCKET` | variable | the bucket's name |
+| `R2_PUBLIC_URL` | variable | same as on Vercel |
+| `APP_URL` | variable | the site, default `https://readtoimprove.vercel.app` |
+
+The worker claims one job at a time, loads Kokoro once for the run, and stops
+when the queue is empty, after `--max-jobs`, or after `--max-minutes` (no new
+claim past it). Per job it uploads the MP3 and then `<contentHash>.json` (the
+timings) next to it, with `Cache-Control: public, max-age=31536000, immutable`,
+and reports the result. If that JSON is already there, an earlier run uploaded
+but could not report: the worker reports the stored file again instead of
+replacing it.
+
+A job that cannot be done (bad text, Kokoro or ffmpeg failing on it, a refused
+report) is given back through `/fail` and the run goes on. Wrong settings stop
+the run without giving any job back, so they do not use up the jobs' attempts:
+a refused secret (401), a site without the audio settings (503), an `audioUrl`
+that is not `R2_PUBLIC_URL/objectKey` (Vercel and GitHub hold different
+`R2_PUBLIC_URL`s), R2 refusing the keys or bucket, or a model that cannot load.
+
+Tests: `python -m unittest discover -s scripts/audio -p "test_*.py"`.
+
 ## When jobs are made
 
 - An article is published (admin form, status change, scheduled publishing).
