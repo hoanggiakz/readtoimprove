@@ -1,0 +1,3 @@
+# The audio worker (Python, Kokoro) runs on GitHub Actions, never on Vercel.
+# Keeping it out of the upload stops Vercel from taking the site for a Python app.
+scripts/audio/
