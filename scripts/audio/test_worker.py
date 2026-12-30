@@ -29,8 +29,8 @@ ENV = {
     "AUDIO_WORKER_SECRET": "s" * 40,
     "R2_PUBLIC_URL": PUBLIC + "/",
     "R2_ACCOUNT_ID": "0123456789abcdef0123456789abcdef",
-    "R2_ACCESS_KEY_ID": "key",
-    "R2_SECRET_ACCESS_KEY": "secret",
+    "R2_ACCESS_KEY_ID": "AKIDtest123",
+    "R2_SECRET_ACCESS_KEY": "SECRETtest456",
     "R2_BUCKET": "readtoimprove-audio",
 }
 CONFIG = worker.Config.from_env(ENV)
@@ -81,9 +81,15 @@ class FakeApi(worker.Api):
 
 
 class FakeStorage:
+    bucket = "readtoimprove-audio"
+
     def __init__(self, objects=None):
         self.objects: dict[str, tuple[bytes, str]] = dict(objects or {})
         self.puts: list[str] = []
+        self.checks = 0
+
+    def check(self):
+        self.checks += 1
 
     def get_json(self, key):
         if key not in self.objects:
@@ -297,11 +303,117 @@ class RunTests(unittest.TestCase):
             worker.run(new_worker(api, DeniedStorage()), 5, 10)
         self.assertEqual(api.paths("/fail"), [])
 
+    def test_checks_r2_once_before_claiming(self):
+        api, storage = FakeApi([make_job(1), make_job(2)]), FakeStorage()
+        worker.run(new_worker(api, storage), 5, 10)
+        self.assertEqual(storage.checks, 1)
+
+    def test_r2_check_failing_stops_before_any_claim(self):
+        class Refused(FakeStorage):
+            def check(self):
+                raise worker.ConfigError("R2 check failed")
+
+        api = FakeApi([make_job()])
+        with self.assertRaises(worker.ConfigError):
+            worker.run(new_worker(api, Refused()), 5, 10)
+        self.assertEqual(api.calls, [])  # nothing claimed, no attempt used
+
     def test_other_r2_errors_fail_only_that_article(self):
         from botocore.exceptions import ClientError
 
         error = ClientError({"Error": {"Code": "InternalError"}}, "PutObject")
         self.assertIs(worker.storage_error(error), error)
+
+
+class StorageCheckTests(unittest.TestCase):
+    """Storage.check against a stand-in for boto3's client."""
+
+    def storage(self, client):
+        storage = worker.Storage(CONFIG)
+        storage.client = client
+        return storage
+
+    @staticmethod
+    def refusal(code, status, message="Access Denied"):
+        from botocore.exceptions import ClientError
+
+        return ClientError({"Error": {"Code": code, "Message": message}, "ResponseMetadata": {"HTTPStatusCode": status}}, "op")
+
+    def test_writes_then_reads_back(self):
+        calls, stored = [], {}
+
+        class Client:
+            def put_object(self, **kw):
+                calls.append(("put", kw["Bucket"], kw["Key"], kw["CacheControl"]))
+                stored[kw["Key"]] = kw["Body"]
+
+            def get_object(self, **kw):
+                calls.append(("get", kw["Bucket"], kw["Key"]))
+                return {"Body": SimpleNamespace(read=lambda: stored[kw["Key"]])}
+
+        self.storage(Client()).check()
+        self.assertEqual(calls, [("put", "readtoimprove-audio", worker.CHECK_KEY, "no-store"),
+                                 ("get", "readtoimprove-audio", worker.CHECK_KEY)])
+        self.assertFalse(worker.CHECK_KEY.startswith("audio/"))
+
+    def test_refused_write_names_step_bucket_and_status_but_no_secret(self):
+        test = self
+
+        class Client:
+            def put_object(self, **kw):
+                raise test.refusal("AccessDenied", 403)
+
+            def get_object(self, **kw):
+                raise AssertionError("read after a refused write")
+
+        with self.assertRaises(worker.ConfigError) as caught:
+            self.storage(Client()).check()
+        text = str(caught.exception)
+        for part in ("cannot write", "'readtoimprove-audio'", "HTTP 403", "AccessDenied", "Access Denied", "R2_BUCKET"):
+            self.assertIn(part, text)
+        for secret in (ENV["R2_ACCESS_KEY_ID"], ENV["R2_SECRET_ACCESS_KEY"], ENV["AUDIO_WORKER_SECRET"]):
+            self.assertNotIn(secret, text)
+
+    def test_refused_read(self):
+        test = self
+
+        class Client:
+            def put_object(self, **kw):
+                pass
+
+            def get_object(self, **kw):
+                raise test.refusal("AccessDenied", 403)
+
+        with self.assertRaises(worker.ConfigError) as caught:
+            self.storage(Client()).check()
+        self.assertIn("cannot read", str(caught.exception))
+
+    def test_other_content_read_back(self):
+        class Client:
+            def put_object(self, **kw):
+                pass
+
+            def get_object(self, **kw):
+                return {"Body": SimpleNamespace(read=lambda: b"something else")}
+
+        with self.assertRaises(worker.ConfigError):
+            self.storage(Client()).check()
+
+    def test_any_r2_error_in_the_check_stops_the_run(self):
+        test = self
+
+        class Client:
+            def put_object(self, **kw):
+                raise test.refusal("InternalError", 500, "We encountered an internal error")
+
+        with self.assertRaises(worker.ConfigError) as caught:
+            self.storage(Client()).check()
+        self.assertIn("HTTP 500", str(caught.exception))
+
+    def test_job_time_refusal_names_the_step(self):
+        error = worker.storage_error(self.refusal("AccessDenied", 403), "read", "readtoimprove-audio")
+        self.assertIsInstance(error, worker.ConfigError)
+        self.assertIn("cannot read in bucket 'readtoimprove-audio': HTTP 403 AccessDenied", str(error))
 
 
 class ApiTests(unittest.TestCase):

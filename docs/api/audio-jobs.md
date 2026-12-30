@@ -42,6 +42,11 @@ variable `AUDIO_SCHEDULE` is `on` (`AUDIO_MAX_JOBS` articles a day, default 5).
 | `R2_PUBLIC_URL` | variable | same as on Vercel |
 | `APP_URL` | variable | the site, default `https://readtoimprove.vercel.app` |
 
+Before its first claim the worker writes `_worker-check.txt` to the bucket and
+reads it back. If R2 refuses, the run stops with the step (write or read), the
+bucket's name, the HTTP status and R2's message, and no job is claimed: a
+claim uses up one of the job's three attempts.
+
 The worker claims one job at a time, loads Kokoro once for the run, and stops
 when the queue is empty, after `--max-jobs`, or after `--max-minutes` (no new
 claim past it). Per job it uploads the MP3 and then `<contentHash>.json` (the
