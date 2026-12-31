@@ -45,8 +45,15 @@ model User {
   /// The level the learner picked for "articles that fit you": words of this
   /// CEFR level or below count as known.
   vocabLevel        CefrLevel?
+  /// Last page load or activity report, kept to within a few minutes.
+  lastActiveAt      DateTime?
+  lastLoginAt       DateTime?
+  /// "password" or "google".
+  lastLoginMethod   String?
   knownWords        UserKnownWord[]
   dailyUsage        UserDailyUsage[]
+  dailyActivity     UserDailyActivity[]
+  readingTime       UserArticleReadingTime[]
   savedVocabulary   UserSavedVocabulary[]
   readingHistory    ReadingHistory[]
   favorites         Favorite[]
@@ -119,6 +126,7 @@ model Article {
   readingHistories ReadingHistory[]
   favorites        Favorite[]
   articleViews     ArticleView[]
+  readingTime      UserArticleReadingTime[]
   glossary         ArticleGlossary?
   lesson           ArticleLesson?
   lemmas           ArticleLemma[]
@@ -404,6 +412,47 @@ model UserDailyUsage {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, kind, day])
+}
+
+// What one signed-in user did on one day (Vietnam time), summed from the
+// reports of /api/me/activity (src/lib/activity). Pronunciation scoring is
+// counted in UserDailyUsage (kind "pronunciation") instead.
+model UserDailyActivity {
+  userId              String
+  day                 DateTime @db.Date
+  // Seconds of active reading: page visible and used in the last 2 minutes.
+  readingSeconds      Int      @default(0)
+  // Words tapped to see their meaning.
+  wordLookups         Int      @default(0)
+  // Dictionary pages (/words/[lemma]) opened.
+  wordPageViews       Int      @default(0)
+  // Times reading aloud was started.
+  readAloudPlays      Int      @default(0)
+  // Dictation sentences checked, and how many of them were fully right.
+  dictationChecks     Int      @default(0)
+  dictationCorrect    Int      @default(0)
+  // Shadowing recordings made.
+  shadowingRecordings Int      @default(0)
+  updatedAt           DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([day])
+}
+
+// Seconds one user actively read one article on one day (Vietnam time).
+model UserArticleReadingTime {
+  userId    String
+  articleId String
+  day       DateTime @db.Date
+  seconds   Int      @default(0)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, articleId, day])
+  @@index([articleId])
 }
 
 // Learner's dictionary entry for one lemma, made once by Gemini and shared by

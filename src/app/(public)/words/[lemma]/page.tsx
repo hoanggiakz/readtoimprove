@@ -7,6 +7,7 @@ import { CefrBadge } from '@/components/ui/cefr-badge';
 import { JsonLd } from '@/components/seo/json-ld';
 import { SpeakWordButton } from '@/components/reader/speak-word-button';
 import { KnownWordButton } from '@/components/learner/known-word-button';
+import { CountOnMount } from '@/components/activity/count-on-mount';
 import { getWordPageData, type WordPageData, type WordSighting } from '@/lib/lexicon/queries';
 import { wordHref } from '@/lib/glossary/tokens';
 
@@ -122,6 +123,7 @@ export default async function WordPage({ params }: WordPageProps) {
   return (
     <article className="container mx-auto max-w-3xl space-y-8 px-4 py-6 sm:px-6 md:py-10 lg:px-8">
       <JsonLd data={termSchema} />
+      <CountOnMount counter="wordPageViews" />
 
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
         <Link href="/articles" className="inline-flex items-center gap-1 py-1 transition-colors hover:text-foreground">

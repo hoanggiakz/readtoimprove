@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { englishVoices, voiceLabel } from '@/lib/voices';
+import { countActivity } from '@/lib/activity/client';
 
 export { englishVoices } from '@/lib/voices';
 
@@ -90,6 +91,8 @@ export function useReadAloud(sentences: Sentence[]) {
   }, []);
 
   const speakFrom = useCallback((start: number) => {
+    // Once per press of play (or of a sentence), not for every sentence read.
+    countActivity('readAloudPlays');
     const list = sentencesRef.current;
     const synth = window.speechSynthesis;
     const speak = (at: number) => {

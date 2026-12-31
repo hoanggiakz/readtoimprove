@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Loader2, Volume2, X } from 'lucide-react';
 import { pronounceWord } from '@/lib/pronounce';
@@ -9,6 +9,7 @@ import { hasWordPage, type GlossaryEntry } from '@/lib/glossary/types';
 import type { GlossaryStatus } from '@/components/reader/glossary-context';
 import { useAnchoredPopover } from '@/components/reader/use-anchored-popover';
 import { KnownWordButton } from '@/components/learner/known-word-button';
+import { countActivity } from '@/lib/activity/client';
 
 interface WordPopoverProps {
   /** The word as written in the sentence. */
@@ -28,6 +29,10 @@ const KIND_LABEL: Partial<Record<GlossaryEntry['kind'], string>> = {
 export function WordPopover({ word, entry, status, onClose, triggerRef }: WordPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   useAnchoredPopover(popoverRef, onClose, triggerRef);
+  // One tap, one lookup: the popover is mounted for each word tapped.
+  useEffect(() => {
+    countActivity('wordLookups');
+  }, []);
 
   const showLemma = entry && entry.kind === 'word' && entry.lemma !== word.toLowerCase();
 

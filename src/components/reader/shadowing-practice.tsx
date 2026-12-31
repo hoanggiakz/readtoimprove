@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { tokenize } from '@/lib/glossary/tokens';
 import { englishVoices, RATE_KEY, readStored, VOICE_KEY } from '@/components/reader/use-read-aloud';
 import { useClientSession } from '@/components/session/session-provider';
+import { countActivity } from '@/lib/activity/client';
 import {
   flaggedWordKeys,
   MAX_AUDIO_BYTES,
@@ -263,7 +264,10 @@ export function ShadowingPractice({ articleId, sentences: allSentences }: { arti
         recorderRef.current = null;
         setRecState('idle');
         const blob = new Blob(chunks, { type: recorder.mimeType || type || 'audio/webm' });
-        if (blob.size > 0) keepRecording({ sentenceId, blob, url: URL.createObjectURL(blob) });
+        if (blob.size > 0) {
+          keepRecording({ sentenceId, blob, url: URL.createObjectURL(blob) });
+          countActivity('shadowingRecordings');
+        }
       };
       recorderRef.current = recorder;
       recorder.start();

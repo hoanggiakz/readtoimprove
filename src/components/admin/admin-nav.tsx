@@ -8,6 +8,7 @@ import {
   Tags,
   BookA,
   Users,
+  Activity,
   ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,12 @@ const NAV_ITEMS = [
     label: "Tài khoản",
     href: "/secure-console-x7/users",
     icon: Users,
+    exact: false,
+  },
+  {
+    label: "Hoạt động",
+    href: "/secure-console-x7/activity",
+    icon: Activity,
     exact: false,
   },
   {

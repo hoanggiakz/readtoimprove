@@ -9,6 +9,7 @@ import { getClientIp } from "@/lib/client-ip";
 import { rateLimit } from "@/lib/rate-limit";
 import { logAudit, maskEmail, maskIpAddress } from "@/lib/security";
 import { BCRYPT_COST, DUMMY_PASSWORD_HASH } from "@/lib/password";
+import { recordLogin } from "@/lib/activity/server";
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -105,6 +106,7 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
   });
 
   await setSessionCookie(token);
+  await recordLogin(usableAccount.id, "password");
 
   return {
     success: true,
@@ -188,6 +190,7 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
 
   const token = await signSessionToken(newUser);
   await setSessionCookie(token);
+  await recordLogin(newUser.id, "password");
 
   return {
     success: true,

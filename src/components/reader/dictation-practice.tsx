@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { checkDictation, dictationWords, type DictationMark, type DictationResult } from '@/lib/dictation';
 import { englishVoices, RATE_KEY, readStored, VOICE_KEY } from '@/components/reader/use-read-aloud';
+import { countActivity } from '@/lib/activity/client';
 
 export interface DictationSentence {
   id: string;
@@ -158,6 +159,8 @@ export function DictationPractice({ articleId, sentences: allSentences }: { arti
     if (!sentence || !typed.trim()) return;
     const checked = checkDictation(sentence.textEn, typed);
     setResult(checked);
+    countActivity('dictationChecks');
+    if (checked.accuracy === 1) countActivity('dictationCorrect');
     const best = Math.max(progress.best[sentence.id] ?? 0, checked.accuracy);
     const updated = { ...progress, best: { ...progress.best, [sentence.id]: best } };
     setProgress(updated);
