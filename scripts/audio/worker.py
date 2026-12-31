@@ -184,6 +184,27 @@ class Storage:
             ),
         )
 
+    def check(self) -> None:
+        """Writes CHECK_KEY and reads it back. ConfigError, naming the step that failed, if R2 refuses."""
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        body = CHECK_BODY.encode("utf-8")
+        for operation in ("write", "read"):
+            try:
+                if operation == "write":
+                    self.client.put_object(
+                        Bucket=self.bucket, Key=CHECK_KEY, Body=body,
+                        ContentType="text/plain; charset=utf-8", CacheControl="no-store",
+                    )
+                else:
+                    read = self.client.get_object(Bucket=self.bucket, Key=CHECK_KEY)["Body"].read()
+                    if read != body:
+                        raise ConfigError(f"R2 check: reading {CHECK_KEY} back from bucket '{self.bucket}' gave other content")
+            except ClientError as error:
+                raise ConfigError(f"R2 check failed: {describe(error, operation, self.bucket)}. {STORAGE_HINT}") from error
+            except BotoCoreError as error:
+                raise ConfigError(f"R2 check failed: cannot {operation} {CHECK_KEY} in bucket '{self.bucket}': {error}") from error
+
     def get_json(self, key: str) -> Any | None:
         from botocore.exceptions import ClientError
 
@@ -192,7 +213,7 @@ class Storage:
         except ClientError as error:
             if error_code(error) in ("NoSuchKey", "404", "NotFound"):
                 return None
-            raise storage_error(error) from error
+            raise storage_error(error, "read", self.bucket) from error
         try:
             return json.loads(response["Body"].read().decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
@@ -210,8 +231,14 @@ class Storage:
                 CacheControl=CACHE_CONTROL,
             )
         except ClientError as error:
-            raise storage_error(error) from error
+            raise storage_error(error, "write", self.bucket) from error
 
+
+# Written and read back before the first claim, so wrong R2 settings stop the
+# run before any job is claimed (a claim uses up one of the job's attempts).
+# Outside audio/, where only article files live.
+CHECK_KEY = "_worker-check.txt"
+CHECK_BODY = "readtoimprove audio worker: upload check\n"
 
 # R2 answers these when the keys, the bucket name or the token's scope are
 # wrong: the same for every article, so the run stops instead of failing each.
@@ -219,19 +246,28 @@ STORAGE_CONFIG_ERRORS = {
     "AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "NoSuchBucket",
     "InvalidBucketName", "Unauthorized", "401", "403",
 }
+STORAGE_HINT = (
+    "Check that R2_BUCKET is the bucket's exact name, that R2_ACCOUNT_ID is the account holding it, "
+    "and that R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY come from one token with "
+    "Object Read & Write on that bucket"
+)
 
 
 def error_code(error) -> str:
     return str(error.response.get("Error", {}).get("Code", ""))
 
 
-def storage_error(error) -> Exception:
-    code = error_code(error)
-    if code in STORAGE_CONFIG_ERRORS:
-        return ConfigError(
-            f"R2 refused the upload keys or bucket ({code}): check R2_ACCESS_KEY_ID, "
-            "R2_SECRET_ACCESS_KEY, R2_BUCKET and that the token may write to that bucket"
-        )
+def describe(error, operation: str, bucket: str) -> str:
+    """What R2 said, without anything secret: the step, the bucket's name, the status and R2's message."""
+    status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", "?")
+    message = str(error.response.get("Error", {}).get("Message", "")).strip()[:200]
+    text = f"cannot {operation} in bucket '{bucket}': HTTP {status} {error_code(error) or 'error'}"
+    return f"{text} ({message})" if message else text
+
+
+def storage_error(error, operation: str = "use", bucket: str = "?") -> Exception:
+    if error_code(error) in STORAGE_CONFIG_ERRORS:
+        return ConfigError(f"R2 refused: {describe(error, operation, bucket)}. {STORAGE_HINT}")
     return error
 
 
@@ -394,7 +430,9 @@ class Worker:
 
 
 def run(worker: Worker, max_jobs: int, max_minutes: float, clock: Callable[[], float] = time.monotonic) -> dict[str, int]:
-    """Claims and does jobs one at a time until none is left or a limit is reached."""
+    """Checks R2, then claims and does jobs one at a time until none is left or a limit is reached."""
+    worker.storage.check()
+    worker.log(f"R2 check passed: bucket '{worker.storage.bucket}' can be written and read")
     deadline = clock() + max_minutes * 60
     counts: dict[str, int] = {}
     done = 0
