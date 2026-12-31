@@ -3,6 +3,7 @@ import { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE_NAME, auth, sessionCookieOptions, signSessionToken } from "@/lib/auth";
 import { logAudit } from "@/lib/security";
+import { recordLogin } from "@/lib/activity/server";
 import {
   GOOGLE_OAUTH_COOKIE,
   GoogleAuthError,
@@ -97,6 +98,7 @@ export async function GET(request: NextRequest) {
     }
 
     const token = await signSessionToken({ id: user.id, email: user.email, name: user.name, role: user.role });
+    await recordLogin(user.id, "google");
     const response = finish(request, saved.next);
     response.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
     return response;

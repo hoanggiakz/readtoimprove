@@ -31,6 +31,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { JsonLd } from '@/components/seo/json-ld';
 import { ArticleViewTracker } from '@/components/reader/article-view-tracker';
+import { ReadingTimer } from '@/components/activity/reading-timer';
 import { GlossaryProvider } from '@/components/reader/glossary-context';
 import { GrammarPoints } from '@/components/reader/grammar-points';
 import { readGrammarPoints } from '@/lib/lesson/plan';
@@ -357,6 +358,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
         </header>
 
         <ArticleViewTracker articleId={article.id} />
+        <ReadingTimer articleId={article.id} />
 
         {/* 3. VIDEO PLAYER, OR HERO THUMBNAIL WHEN THERE IS NO PLAYER */}
         <ArticleVideo videoUrl={article.videoUrl} title={article.titleEn} />
