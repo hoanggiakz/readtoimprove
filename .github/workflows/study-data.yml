@@ -25,7 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      SITE_URL: ${{ vars.SITE_URL || 'https://readtoimprove-6nal.vercel.app' }}
+      # APP_URL is the site's address, shared with the audio workflow. SITE_URL
+      # is this workflow's older name for it.
+      SITE_URL: ${{ vars.APP_URL || vars.SITE_URL || 'https://readtoimprove.vercel.app' }}
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
       - name: Check secret
@@ -37,8 +39,14 @@ jobs:
           # Each call works for up to about 4.5 minutes; call again while the
           # site says there is more and it stopped only for time.
           for call in 1 2 3 4 5 6; do
-            status=$(curl -sS -o response.json -w '%{http_code}' --max-time 320 \
-              -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/study-data") || status=000
+            rm -f response.json
+            # Redirects are not followed: the secret must only go to SITE_URL.
+            read -r status redirect < <(curl -sS -o response.json -w '%{http_code} %{redirect_url}\n' --max-time 320 \
+              -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/study-data" || echo 000)
+            if [ "${status:0:1}" = "3" ]; then
+              echo "::error::$SITE_URL redirects (HTTP $status) to ${redirect:-another address}: set the repository variable APP_URL to the site's current address"
+              exit 1
+            fi
             if [ "$status" != "200" ]; then
               echo "::error::Call $call: HTTP $status $(head -c 200 response.json 2>/dev/null)"
               exit 1
