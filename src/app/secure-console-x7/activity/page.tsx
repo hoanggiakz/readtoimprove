@@ -102,8 +102,8 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden />
         <p>
           {overview.trackingSince
-            ? `Thời gian đọc, tra từ, đọc to, chính tả và nhại giọng được ghi từ ngày ${formatDate(new Date(`${overview.trackingSince}T12:00:00Z`))}. `
-            : "Thời gian đọc, tra từ, đọc to, chính tả và nhại giọng chưa có số liệu: chúng được ghi từ khi tính năng này lên trang. "}
+            ? `Thời gian đọc, tra từ, đọc to, chính tả, đọc hiểu và nhại giọng được ghi từ ngày ${formatDate(new Date(`${overview.trackingSince}T12:00:00Z`))}. `
+            : "Thời gian đọc, tra từ, đọc to, chính tả, đọc hiểu và nhại giọng chưa có số liệu: chúng được ghi từ khi tính năng này lên trang. "}
           Bài đã mở, từ đã lưu và chấm phát âm có từ trước. Chỉ tính thời gian người đọc đang ở trên trang bài và có thao tác trong 2 phút gần nhất (hoặc đang nghe đọc to).
         </p>
       </div>
@@ -138,7 +138,7 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
           label="Luyện tập"
           icon={Dumbbell}
           value={formatNumber(practiceCount(t))}
-          sub={`Chính tả ${formatNumber(t.dictationChecks)} · Nhại ${formatNumber(t.shadowingRecordings)} · Phát âm ${formatNumber(t.pronunciationChecks)}`}
+          sub={`Chính tả ${formatNumber(t.dictationChecks)} · Đọc hiểu ${formatNumber(t.quizAnswers)} · Nhại ${formatNumber(t.shadowingRecordings)} · Phát âm ${formatNumber(t.pronunciationChecks)}`}
         />
       </div>
 
@@ -238,6 +238,9 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
                             r.totals.dictationChecks
                               ? `CT ${formatNumber(r.totals.dictationCorrect)}/${formatNumber(r.totals.dictationChecks)}`
                               : null,
+                            r.totals.quizAnswers
+                              ? `ĐH ${formatNumber(r.totals.quizCorrect)}/${formatNumber(r.totals.quizAnswers)}`
+                              : null,
                             r.totals.shadowingRecordings ? `Nhại ${formatNumber(r.totals.shadowingRecordings)}` : null,
                             r.totals.pronunciationChecks ? `PÂ ${formatNumber(r.totals.pronunciationChecks)}` : null,
                           ]
@@ -253,7 +256,7 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
           </div>
         )}
         <p className="border-t border-slate-800 px-5 py-3 text-[11px] text-slate-500">
-          CT: câu chính tả đúng hoàn toàn / số câu đã kiểm tra. Nhại: số bản ghi nhại giọng. PÂ: số lần chấm phát âm.
+          CT: câu chính tả đúng hoàn toàn / số câu đã kiểm tra. ĐH: câu đọc hiểu đúng ngay lần chọn đầu / số câu đã làm. Nhại: số bản ghi nhại giọng. PÂ: số lần chấm phát âm.
           Hoạt động cuối được ghi lại tối đa 5 phút một lần.
         </p>
       </section>

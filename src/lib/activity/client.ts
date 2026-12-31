@@ -65,6 +65,9 @@ export function takeReport(): ActivityReport | null {
   if (reportCounts.dictationCorrect) {
     reportCounts.dictationCorrect = Math.min(reportCounts.dictationCorrect, reportCounts.dictationChecks ?? 0) || undefined;
   }
+  if (reportCounts.quizCorrect) {
+    reportCounts.quizCorrect = Math.min(reportCounts.quizCorrect, reportCounts.quizAnswers ?? 0) || undefined;
+  }
   counts.clear();
 
   if (reading.length === 0 && Object.values(reportCounts).every((n) => !n)) return null;

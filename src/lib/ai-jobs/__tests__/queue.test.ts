@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockPrisma, mockService, mockLesson, mockRevalidate, mockSaveArticle, mockAudit, lock } = vi.hoisted(() => {
+const { mockPrisma, mockService, mockLesson, mockQuiz, mockRevalidate, mockSaveArticle, mockAudit, lock } = vi.hoisted(() => {
   const lock = { locked: true, claimed: [] as unknown[] };
   const mockPrisma = {
     aiJob: {
@@ -36,6 +36,11 @@ const { mockPrisma, mockService, mockLesson, mockRevalidate, mockSaveArticle, mo
       lessonJobInput: vi.fn(async () => null as string | null),
       saveLesson: vi.fn(),
     },
+    mockQuiz: {
+      findArticlesNeedingQuiz: vi.fn(async () => [] as string[]),
+      quizJobInput: vi.fn(async () => null as string | null),
+      saveQuiz: vi.fn(),
+    },
     mockRevalidate: vi.fn(),
     mockSaveArticle: vi.fn(),
     mockAudit: vi.fn(async () => undefined),
@@ -46,6 +51,10 @@ vi.mock("@/lib/glossary/service", () => mockService);
 vi.mock("@/lib/lesson/service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/lesson/service")>()),
   ...mockLesson,
+}));
+vi.mock("@/lib/quiz/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/quiz/service")>()),
+  ...mockQuiz,
 }));
 vi.mock("@/lib/public-cache", () => ({ revalidatePublicContent: mockRevalidate }));
 vi.mock("@/lib/security", () => ({ logAudit: mockAudit }));
@@ -59,6 +68,8 @@ import { SYSTEM_PROMPT } from "@/lib/ai/bilingual-article";
 import { SaveAbortedError } from "@/lib/ai/save-article";
 import { LESSON_SYSTEM, LESSON_VERSION } from "@/lib/lesson/plan";
 import { LessonSaveAborted } from "@/lib/lesson/service";
+import { QUIZ_SYSTEM, QUIZ_VERSION } from "@/lib/quiz/plan";
+import { QuizSaveAborted } from "@/lib/quiz/service";
 import {
   MAX_ATTEMPTS,
   articleQueueStatus,
@@ -66,6 +77,7 @@ import {
   enqueueGlossaryJob,
   enqueueLessonJob,
   enqueueLexemeJobs,
+  enqueueQuizJob,
   failJob,
   queueStats,
   submitResult,
@@ -548,8 +560,14 @@ describe("admin requests", () => {
       { kind: "LEXEME", status: "PENDING", n: BigInt(3) },
       { kind: "LEXEME", status: "CLAIMED", n: BigInt(1) },
     ];
-    lock.claimed.push({ kind: "LESSON", status: "PENDING", n: BigInt(1) });
-    expect(await articleQueueStatus("article0001")).toEqual({ glossaryJobs: 1, glossaryClaimed: true, lexemeJobs: 4, lessonJobs: 1 });
+    lock.claimed.push({ kind: "LESSON", status: "PENDING", n: BigInt(1) }, { kind: "QUIZ", status: "CLAIMED", n: BigInt(1) });
+    expect(await articleQueueStatus("article0001")).toEqual({
+      glossaryJobs: 1,
+      glossaryClaimed: true,
+      lexemeJobs: 4,
+      lessonJobs: 1,
+      quizJobs: 1,
+    });
   });
 });
 
@@ -664,6 +682,134 @@ describe("lesson jobs", () => {
   });
 });
 
+describe("quiz jobs", () => {
+  beforeEach(() => {
+    for (const fn of Object.values(mockQuiz)) fn.mockReset();
+    for (const fn of Object.values(mockLesson)) fn.mockReset();
+    mockPrisma.aiJob.count.mockReset();
+  });
+
+  const quizRow = {
+    id: "job0000000005",
+    kind: "QUIZ",
+    payload: { articleId: "article0001", input: "ARTICLE:\n1. Credit grew 15.5% this year." },
+    leaseToken: TOKEN,
+    leaseUntil: later(),
+    attempts: 1,
+  };
+  const question = (n: number) => ({
+    type: "detail",
+    question: `Question ${n}?`,
+    questionVi: `Câu hỏi ${n}?`,
+    options: ["15.5%", "5%", "50%", "1.5%"],
+    answer: 0,
+    sentence: 1,
+    explanationVi: "Câu 1 nói tín dụng tăng 15,5%.",
+  });
+  const answer = { questions: [question(1), question(2), question(3)] };
+
+  it("are made for published articles that need one, after lessons", async () => {
+    mockLesson.findArticlesNeedingLesson.mockResolvedValue([]);
+    mockQuiz.findArticlesNeedingQuiz.mockResolvedValue(["article0001"]);
+    mockQuiz.quizJobInput.mockResolvedValue(quizRow.payload.input);
+
+    await claimJobs({ limit: 2, kinds: ["lesson", "quiz"] });
+
+    expect(mockQuiz.findArticlesNeedingQuiz).toHaveBeenCalledWith(2, { skipQueued: true });
+    expect(mockLesson.findArticlesNeedingLesson.mock.invocationCallOrder[0]).toBeLessThan(
+      mockQuiz.findArticlesNeedingQuiz.mock.invocationCallOrder[0]
+    );
+    const { data } = (mockPrisma.aiJob.create.mock.calls[0] as unknown[])[0] as { data: Record<string, unknown> };
+    expect(data).toEqual({ kind: "QUIZ", subjects: ["article0001"], payload: { ...quizRow.payload, version: QUIZ_VERSION } });
+  });
+
+  it("are not made when the worker does not ask for them", async () => {
+    await claimJobs({ limit: 2, kinds: ["lesson"] });
+    expect(mockQuiz.findArticlesNeedingQuiz).not.toHaveBeenCalled();
+  });
+
+  it("are handed out with the quiz prompt and nothing in expected, after lessons and before dictionary entries", async () => {
+    const lessonRow = { ...quizRow, id: "job0000000004", kind: "LESSON" };
+    lock.claimed = [lexemeRow, quizRow, lessonRow, glossaryRow];
+    const jobs = await claimJobs({ limit: 5 });
+    expect(jobs.map((j) => j.kind)).toEqual(["glossary", "lesson", "quiz", "lexeme"]);
+    expect(jobs[2]).toMatchObject({ instructions: QUIZ_SYSTEM, schemaName: "article_quiz", expected: [], input: quizRow.payload.input });
+    const claimSql = mockPrisma.$queryRaw.mock.calls.find((c) => (c[0] as unknown as string[]).join("?").includes("SKIP LOCKED"))!;
+    expect((claimSql[0] as unknown as string[]).join("?")).toContain("WHEN 'QUIZ' THEN 3");
+    expect(claimSql).toContain(QUIZ_VERSION);
+  });
+
+  it("saves a quiz, closing the job in the same transaction", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...quizRow, payload: { ...quizRow.payload, version: QUIZ_VERSION }, status: "CLAIMED" });
+    mockQuiz.saveQuiz.mockImplementation(async (_id: string, _out: unknown, _model: string, opts: { beforeSave: (tx: unknown) => Promise<void> }) => {
+      await opts.beforeSave(mockPrisma);
+      return { status: "saved", questions: 3, dropped: ["Question 4: two options are the same."] };
+    });
+
+    const outcome = await submitResult({ id: quizRow.id, leaseToken: TOKEN, output: answer, model: "muse-spark" });
+
+    expect(outcome).toEqual({ status: "done", saved: 3, missing: ["Question 4: two options are the same."], discarded: false });
+    expect(mockQuiz.saveQuiz).toHaveBeenCalledWith("article0001", answer, "queue:muse-spark", expect.objectContaining({ version: QUIZ_VERSION }));
+    const close = (mockPrisma.aiJob.updateMany.mock.calls.at(-1) as unknown[])[0] as { where: Record<string, unknown>; data: Record<string, unknown> };
+    expect(close.where).toMatchObject({ id: quizRow.id, leaseToken: TOKEN, status: "CLAIMED" });
+    expect(close.data).toMatchObject({ status: "DONE", model: "queue:muse-spark" });
+    expect(mockRevalidate).toHaveBeenCalled();
+  });
+
+  it("keeps the job held and lists the problems when too few questions hold up", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...quizRow, status: "CLAIMED" });
+    mockQuiz.saveQuiz.mockResolvedValue({
+      status: "invalid",
+      message: "Only 2 question(s) hold up; at least 3 are needed.",
+      dropped: ["Question 3: sentence 9 is not in the article (1-1)."],
+    });
+
+    const outcome = await submitResult({ id: quizRow.id, leaseToken: TOKEN, output: answer });
+
+    expect(outcome).toEqual({
+      status: "invalid",
+      issues: [
+        { path: "output.questions", message: "Only 2 question(s) hold up; at least 3 are needed." },
+        { path: "output.questions", message: "Question 3: sentence 9 is not in the article (1-1)." },
+      ],
+    });
+    expect(mockPrisma.aiJob.updateMany).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "DONE" }) }));
+  });
+
+  it("refuses an answer that breaks the schema", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...quizRow, status: "CLAIMED" });
+    const outcome = await submitResult({ id: quizRow.id, leaseToken: TOKEN, output: { questions: [{ type: "essay" }] } });
+    expect(outcome.status).toBe("invalid");
+    expect(mockQuiz.saveQuiz).not.toHaveBeenCalled();
+  });
+
+  it("closes the job without saving when the article was deleted", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...quizRow, status: "CLAIMED" });
+    mockQuiz.saveQuiz.mockResolvedValue({ status: "not_found" });
+    expect(await submitResult({ id: quizRow.id, leaseToken: TOKEN, output: answer })).toEqual({
+      status: "done",
+      saved: 0,
+      missing: [],
+      discarded: true,
+    });
+  });
+
+  it("reports a lost claim when the job was closed while saving", async () => {
+    mockPrisma.aiJob.findUnique.mockResolvedValue({ ...quizRow, status: "CLAIMED" });
+    mockQuiz.saveQuiz.mockRejectedValue(new QuizSaveAborted("gone"));
+    expect(await submitResult({ id: quizRow.id, leaseToken: TOKEN, output: answer })).toEqual({ status: "lease_lost" });
+  });
+
+  it("an admin can queue one, but not a second while one is open", async () => {
+    mockQuiz.quizJobInput.mockResolvedValue("ARTICLE:\n1. Hi.");
+    expect(await enqueueQuizJob("article0001")).toEqual({ status: "queued" });
+    mockPrisma.aiJob.count.mockResolvedValue(1);
+    expect(await enqueueQuizJob("article0001")).toEqual({ status: "already_queued" });
+    mockQuiz.quizJobInput.mockResolvedValue(null);
+    expect(await enqueueQuizJob("gone")).toEqual({ status: "not_found" });
+  });
+});
+
 describe("audio jobs, which belong to the audio worker", () => {
   const audioRow = {
     id: "job0000000009",
@@ -705,6 +851,6 @@ describe("audio jobs, which belong to the audio worker", () => {
       { kind: "GLOSSARY", status: "PENDING", _count: { _all: 2 } },
       { kind: "AUDIO", status: "PENDING", _count: { _all: 5 } },
     ] as never);
-    expect(await queueStats()).toEqual({ glossary: { pending: 2 }, lexeme: {}, article: {}, lesson: {} });
+    expect(await queueStats()).toEqual({ glossary: { pending: 2 }, lexeme: {}, article: {}, lesson: {}, quiz: {} });
   });
 });

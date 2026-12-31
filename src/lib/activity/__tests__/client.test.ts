@@ -44,11 +44,13 @@ describe("activity buffer", () => {
     countActivity("wordLookups", 600);
     countActivity("dictationChecks", 2);
     countActivity("dictationCorrect", 3);
+    countActivity("quizAnswers", 4);
+    countActivity("quizCorrect", 6);
 
     const report = takeReport()!;
     expect(report.reading).toHaveLength(20);
     expect(report.reading[0]).toEqual({ articleId: "articlelong1", seconds: 900 });
-    expect(report.counts).toEqual({ wordLookups: 500, dictationChecks: 2, dictationCorrect: 2 });
+    expect(report.counts).toEqual({ wordLookups: 500, dictationChecks: 2, dictationCorrect: 2, quizAnswers: 4, quizCorrect: 4 });
   });
 
   it("ignores zero and negative amounts", () => {

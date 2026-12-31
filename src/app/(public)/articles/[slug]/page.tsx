@@ -35,6 +35,8 @@ import { ReadingTimer } from '@/components/activity/reading-timer';
 import { GlossaryProvider } from '@/components/reader/glossary-context';
 import { GrammarPoints } from '@/components/reader/grammar-points';
 import { readGrammarPoints } from '@/lib/lesson/plan';
+import { ComprehensionQuiz } from '@/components/reader/comprehension-quiz';
+import { readQuizQuestions } from '@/lib/quiz/plan';
 
 interface ArticleDetailPageProps {
   params: Promise<{
@@ -410,7 +412,10 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
         {/* 5b. GRAMMAR POINTS OF THE ARTICLE */}
         <GrammarPoints points={readGrammarPoints(article.lesson?.grammar)} sentences={article.sentences} />
 
-        {/* 5c. LISTENING AND SPEAKING PRACTICE */}
+        {/* 5c. READING COMPREHENSION QUESTIONS */}
+        <ComprehensionQuiz questions={readQuizQuestions(article.quiz?.questions)} sentences={article.sentences} />
+
+        {/* 5d. LISTENING AND SPEAKING PRACTICE */}
         <div className="grid gap-3 sm:grid-cols-2">
           <Link
             href={`/articles/${article.slug}/dictation`}

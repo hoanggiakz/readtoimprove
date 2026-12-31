@@ -61,6 +61,8 @@ export interface ActivityTotals {
   dictationChecks: number;
   dictationCorrect: number;
   shadowingRecordings: number;
+  quizAnswers: number;
+  quizCorrect: number;
   pronunciationChecks: number;
 }
 
@@ -72,12 +74,14 @@ export const EMPTY_TOTALS: ActivityTotals = {
   dictationChecks: 0,
   dictationCorrect: 0,
   shadowingRecordings: 0,
+  quizAnswers: 0,
+  quizCorrect: 0,
   pronunciationChecks: 0,
 };
 
-/** Dictation sentences checked, shadowing recordings and pronunciation checks. */
+/** Dictation sentences checked, shadowing recordings, pronunciation checks and comprehension questions answered. */
 export function practiceCount(t: ActivityTotals): number {
-  return t.dictationChecks + t.shadowingRecordings + t.pronunciationChecks;
+  return t.dictationChecks + t.shadowingRecordings + t.pronunciationChecks + t.quizAnswers;
 }
 
 export interface AccountActivityRow {

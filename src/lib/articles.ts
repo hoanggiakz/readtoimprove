@@ -143,6 +143,10 @@ export const getPublicArticleBySlug = cache(async function getPublicArticleBySlu
       lesson: {
         select: { grammar: true },
       },
+      // Comprehension questions under the article.
+      quiz: {
+        select: { questions: true },
+      },
       _count: {
         select: {
           sentences: true,

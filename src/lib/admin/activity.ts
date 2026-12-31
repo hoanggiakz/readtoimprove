@@ -26,6 +26,8 @@ const SUM_FIELDS = {
   dictationChecks: true,
   dictationCorrect: true,
   shadowingRecordings: true,
+  quizAnswers: true,
+  quizCorrect: true,
 } as const;
 
 type SummedActivity = Partial<Record<keyof typeof SUM_FIELDS, number | null>>;
@@ -39,6 +41,8 @@ function toTotals(sum: SummedActivity | null | undefined, pronunciationChecks = 
     dictationChecks: sum?.dictationChecks ?? 0,
     dictationCorrect: sum?.dictationCorrect ?? 0,
     shadowingRecordings: sum?.shadowingRecordings ?? 0,
+    quizAnswers: sum?.quizAnswers ?? 0,
+    quizCorrect: sum?.quizCorrect ?? 0,
     pronunciationChecks,
   };
 }

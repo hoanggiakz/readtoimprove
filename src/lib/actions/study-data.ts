@@ -20,9 +20,11 @@ import {
   enqueueGlossaryJob,
   enqueueLessonJob,
   enqueueLexemeJobs,
+  enqueueQuizJob,
   type ArticleQueueStatus,
 } from "@/lib/ai-jobs/queue";
 import { buildArticleLesson, getLessonStatus, type LessonStatus } from "@/lib/lesson/service";
+import { buildArticleQuiz, getQuizStatus, type QuizStatus } from "@/lib/quiz/service";
 import { isAudioQueueEnabled } from "@/lib/audio/auth";
 import { articleAudioStatus, enqueueAudio, type ArticleAudioStatus } from "@/lib/audio/queue";
 
@@ -42,11 +44,12 @@ function aiError(error: unknown, fallback: string): string {
 }
 
 /**
- * The study data of an article, its lesson, when Muse writes them the jobs
+ * The study data of an article, its lesson and quiz, when Muse writes them the jobs
  * still waiting for it, and its audio (null while the audio queue is off).
  */
 export type StudyDataView = StudyDataStatus & {
   lesson: LessonStatus;
+  quiz: QuizStatus;
   queue: ArticleQueueStatus | null;
   audio: ArticleAudioStatus | null;
 };
@@ -56,13 +59,14 @@ export async function getStudyDataStatusAction(articleId: unknown): Promise<Acti
   const id = articleIdSchema.safeParse(articleId);
   if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
   try {
-    const [status, lesson, queue, audio] = await Promise.all([
+    const [status, lesson, quiz, queue, audio] = await Promise.all([
       getStudyDataStatus(id.data),
       getLessonStatus(id.data),
+      getQuizStatus(id.data),
       isWorkerQueueEnabled() ? articleQueueStatus(id.data) : Promise.resolve(null),
       isAudioQueueEnabled() ? articleAudioStatus(id.data) : Promise.resolve(null),
     ]);
-    return { success: true, data: { ...status, lesson, queue, audio } };
+    return { success: true, data: { ...status, lesson, quiz, queue, audio } };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : "Không đọc được trạng thái bảng tra." };
   }
@@ -281,6 +285,71 @@ export async function queueLessonAction(articleId: unknown): Promise<ActionResul
 
   await logAudit({ userId: admin.id, action: "ARTICLE_LESSON_QUEUED", entity: "Article", entityId: id.data, details: {} });
   return { success: true, data: { message: "Đã gửi bài cho Muse soạn điểm ngữ pháp và cụm từ. Muse sẽ làm ở lượt chạy tới." } };
+}
+
+/** Quizzes per admin per hour made with the server's own AI; one is a single request. */
+const QUIZZES_PER_HOUR = 30;
+
+/** Writes the comprehension questions of an article now, replacing the ones it has. */
+export async function generateQuizAction(articleId: unknown): Promise<ActionResult<{ message: string }>> {
+  const admin = await requireAdmin();
+  const id = articleIdSchema.safeParse(articleId);
+  if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
+
+  const limit = await rateLimit(`ai-quiz:${admin.id}`, QUIZZES_PER_HOUR, 60 * 60);
+  if (!limit.success) return { success: false, error: "Bạn đã soạn quá nhiều bộ câu hỏi trong một giờ qua. Vui lòng thử lại sau." };
+
+  let outcome;
+  try {
+    outcome = await buildArticleQuiz(id.data);
+  } catch (error) {
+    return { success: false, error: aiError(error, "Không soạn được câu hỏi đọc hiểu. Vui lòng thử lại.") };
+  }
+  if (outcome.status === "not_found") return { success: false, error: "Không tìm thấy bài viết hoặc bài chưa có câu nào." };
+  if (outcome.status === "invalid") {
+    return { success: false, error: "AI soạn chưa đủ 3 câu hỏi hợp lệ nên chưa lưu. Vui lòng thử lại." };
+  }
+
+  await logAudit({
+    userId: admin.id,
+    action: "ARTICLE_QUIZ_GENERATED",
+    entity: "Article",
+    entityId: id.data,
+    details: { questions: outcome.questions, dropped: outcome.dropped.length },
+  });
+  revalidatePublicContent();
+  return {
+    success: true,
+    data: {
+      message:
+        `Đã lưu ${outcome.questions} câu hỏi đọc hiểu.` +
+        (outcome.dropped.length > 0 ? ` Bỏ ${outcome.dropped.length} câu không hợp lệ.` : ""),
+    },
+  };
+}
+
+/** Hands the comprehension questions of one article to Muse through the job queue. */
+export async function queueQuizAction(articleId: unknown): Promise<ActionResult<{ message: string }>> {
+  const admin = await requireAdmin();
+  const id = articleIdSchema.safeParse(articleId);
+  if (!id.success) return { success: false, error: "Mã bài viết không hợp lệ." };
+  if (!isWorkerQueueEnabled()) return { success: false, error: QUEUE_OFF };
+
+  const limit = await rateLimit(`ai-queue:${admin.id}`, QUEUE_REQUESTS_PER_HOUR, 60 * 60);
+  if (!limit.success) return { success: false, error: "Bạn đã gửi quá nhiều yêu cầu trong một giờ qua. Vui lòng thử lại sau." };
+
+  let outcome;
+  try {
+    outcome = await enqueueQuizJob(id.data);
+  } catch (error) {
+    console.error("Could not queue the quiz:", error);
+    return { success: false, error: "Không gửi được việc cho Muse. Vui lòng thử lại." };
+  }
+  if (outcome.status === "not_found") return { success: false, error: "Không tìm thấy bài viết hoặc bài chưa có câu nào." };
+  if (outcome.status === "already_queued") return { success: false, error: "Câu hỏi đọc hiểu của bài này đang chờ Muse soạn." };
+
+  await logAudit({ userId: admin.id, action: "ARTICLE_QUIZ_QUEUED", entity: "Article", entityId: id.data, details: {} });
+  return { success: true, data: { message: "Đã gửi bài cho Muse soạn câu hỏi đọc hiểu. Muse sẽ làm ở lượt chạy tới." } };
 }
 
 /** Audio requests per admin per hour; each one only adds a job to the queue. */

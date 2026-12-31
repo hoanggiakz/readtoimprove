@@ -71,6 +71,7 @@ describe("POST /api/me/activity", () => {
   it("rejects broken JSON and reports outside the limits", async () => {
     expect((await post("{nope")).status).toBe(400);
     expect((await post({ reading: [], counts: { dictationChecks: 1, dictationCorrect: 2 } })).status).toBe(400);
+    expect((await post({ reading: [], counts: { quizAnswers: 1, quizCorrect: 2 } })).status).toBe(400);
     expect((await post({ reading: [{ articleId: "cmxx68kch000dl508xtx07fp8", seconds: 901 }] })).status).toBe(400);
     expect((await post({ counts: { viewsCount: 5 } })).status).toBe(400);
     expect((await post({ reading: [{ articleId: "../etc/passwd", seconds: 5 }] })).status).toBe(400);

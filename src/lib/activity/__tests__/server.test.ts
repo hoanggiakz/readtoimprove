@@ -65,8 +65,8 @@ describe("recordActivity", () => {
     const sql = statement(0);
     expect(sql.sql).toContain('ON CONFLICT ("userId", "day") DO UPDATE');
     expect(sql.sql).toContain('LEAST("UserDailyActivity"."wordLookups" + EXCLUDED."wordLookups", 100000)');
-    // userId, day, readingSeconds, then the six counters, then updatedAt.
-    expect(sql.values).toEqual(["u1", "2026-12-31", 0, 3, 0, 0, 2, 1, 0, NOW, 86400]);
+    // userId, day, readingSeconds, then the eight counters, then updatedAt.
+    expect(sql.values).toEqual(["u1", "2026-12-31", 0, 3, 0, 0, 2, 1, 0, 0, 0, NOW, 86400]);
   });
 
   it("files activity after 17:00 UTC under the next Vietnamese day", async () => {
