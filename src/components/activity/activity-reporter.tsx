@@ -20,16 +20,18 @@ export function ActivityReporter() {
     setActivityReporting(Boolean(userId));
     if (!userId) return;
 
+    // Hidden or closing: the page may be gone before a normal request finishes, so send a beacon.
+    const onLeave = () => sendActivity({ leaving: true });
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') sendActivity();
+      if (document.visibilityState === 'hidden') onLeave();
     };
-    const timer = setInterval(sendActivity, REPORT_EVERY_MS);
+    const timer = setInterval(() => sendActivity(), REPORT_EVERY_MS);
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', sendActivity);
+    window.addEventListener('pagehide', onLeave);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', sendActivity);
+      window.removeEventListener('pagehide', onLeave);
       // Signing out or switching accounts: what was gathered belongs to this user.
       sendActivity();
     };

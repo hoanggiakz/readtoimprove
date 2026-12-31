@@ -115,6 +115,40 @@ describe("sendActivity", () => {
     expect(takeReport()).toBeNull();
   });
 
+  it("sends a beacon when the page is leaving", () => {
+    const sendBeacon = vi.fn(() => true);
+    vi.stubGlobal("navigator", { sendBeacon });
+    setActivityReporting(true);
+    addReadingTime("articleaaaa1", 7_000);
+    sendActivity({ leaving: true });
+
+    expect(sendBeacon).toHaveBeenCalledWith("/api/me/activity", JSON.stringify({ reading: [{ articleId: "articleaaaa1", seconds: 7 }], counts: {} }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(takeReport()).toBeNull();
+  });
+
+  it("falls back to fetch when the browser refuses the beacon", async () => {
+    vi.stubGlobal("navigator", { sendBeacon: vi.fn(() => false) });
+    fetchMock.mockResolvedValue({ status: 204 });
+    setActivityReporting(true);
+    countActivity("wordLookups");
+    sendActivity({ leaving: true });
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses fetch, not a beacon, while the page stays open", async () => {
+    const sendBeacon = vi.fn(() => true);
+    vi.stubGlobal("navigator", { sendBeacon });
+    fetchMock.mockResolvedValue({ status: 204 });
+    setActivityReporting(true);
+    countActivity("wordLookups");
+    sendActivity();
+    await flush();
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("does not call the server when there is nothing to say", () => {
     setActivityReporting(true);
     sendActivity();

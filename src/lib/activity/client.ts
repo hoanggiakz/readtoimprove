@@ -76,17 +76,37 @@ function giveBack(report: ActivityReport) {
   for (const name of ACTIVITY_COUNTERS) countActivity(name, report.counts[name] ?? 0);
 }
 
-/** Sends what has been gathered. A report that could not reach the server is kept for the next one. */
-export function sendActivity(): void {
+const ENDPOINT = "/api/me/activity";
+
+/** Hands the report to the browser to deliver after the page is gone; false when it cannot. */
+function beacon(body: string): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") return false;
+  try {
+    // A string body goes as text/plain; the route accepts that only with this site's Origin header.
+    return navigator.sendBeacon(ENDPOINT, body);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sends what has been gathered. A report that could not reach the server is
+ * kept for the next one. With `leaving` (the page is being hidden or closed)
+ * it goes as a beacon, which the browser delivers even while the page
+ * unloads; its answer cannot be read, so a lost beacon is not retried.
+ */
+export function sendActivity({ leaving = false }: { leaving?: boolean } = {}): void {
   if (state !== "on") return;
   const report = takeReport();
   if (!report) return;
-  fetch("/api/me/activity", {
+  const body = JSON.stringify(report);
+  if (leaving && beacon(body)) return;
+  fetch(ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(report),
+    body,
     credentials: "same-origin",
-    // Lets the report finish when it is sent because the page is closing.
+    // Lets the report finish if the page closes meanwhile.
     keepalive: true,
   })
     .then((res) => {
