@@ -129,6 +129,7 @@ model Article {
   readingTime      UserArticleReadingTime[]
   glossary         ArticleGlossary?
   lesson           ArticleLesson?
+  quiz             ArticleQuiz?
   lemmas           ArticleLemma[]
 
   searchVector Unsupported("tsvector")?
@@ -375,6 +376,23 @@ model ArticleLesson {
   updatedAt DateTime @updatedAt
 }
 
+// Reading comprehension questions shown under an article, written by AI
+// (src/lib/quiz).
+model ArticleQuiz {
+  id         String @id @default(cuid())
+  articleId  String @unique
+  // [{ type, question, options[4], answer, sentenceId, explanationVi }]
+  questions  Json
+  // Hash of the English sentences and prompt version it was made from.
+  sourceHash String
+  model      String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 // Which dictionary words (lemmas) an article uses, and in which forms.
 // Finds the "seen in articles" sentences of a word page.
 model ArticleLemma {
@@ -433,6 +451,9 @@ model UserDailyActivity {
   dictationCorrect    Int      @default(0)
   // Shadowing recordings made.
   shadowingRecordings Int      @default(0)
+  // Comprehension questions answered, and how many at the first try.
+  quizAnswers         Int      @default(0)
+  quizCorrect         Int      @default(0)
   updatedAt           DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -487,6 +508,8 @@ enum AiJobKind {
   ARTICLE
   // Grammar points and phrases of an article (ArticleLesson).
   LESSON
+  // Reading comprehension questions of an article (ArticleQuiz).
+  QUIZ
   // The article read aloud (Article.audio*). Only the audio worker sees these
   // (/api/audio-jobs); /api/ai-jobs never hands them out.
   AUDIO

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mockStatus, mockRevalidate, mockQueue, mockLesson, mockAudio } = vi.hoisted(
+const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mockStatus, mockRevalidate, mockQueue, mockLesson, mockQuiz, mockAudio } = vi.hoisted(
   () => ({
     mockRequireAdmin: vi.fn(),
     mockLogAudit: vi.fn(),
@@ -16,8 +16,10 @@ const { mockRequireAdmin, mockLogAudit, mockRateLimit, mockBuild, mockFill, mock
       glossary: vi.fn(),
       lexemes: vi.fn(),
       lesson: vi.fn(),
+      quiz: vi.fn(),
     },
     mockLesson: { build: vi.fn(), status: vi.fn() },
+    mockQuiz: { build: vi.fn(), status: vi.fn() },
     mockAudio: { enabled: vi.fn(() => false), status: vi.fn(), enqueue: vi.fn() },
   })
 );
@@ -36,8 +38,10 @@ vi.mock("@/lib/ai-jobs/queue", () => ({
   enqueueGlossaryJob: mockQueue.glossary,
   enqueueLexemeJobs: mockQueue.lexemes,
   enqueueLessonJob: mockQueue.lesson,
+  enqueueQuizJob: mockQueue.quiz,
 }));
 vi.mock("@/lib/lesson/service", () => ({ buildArticleLesson: mockLesson.build, getLessonStatus: mockLesson.status }));
+vi.mock("@/lib/quiz/service", () => ({ buildArticleQuiz: mockQuiz.build, getQuizStatus: mockQuiz.status }));
 vi.mock("@/lib/audio/auth", () => ({ isAudioQueueEnabled: mockAudio.enabled }));
 vi.mock("@/lib/audio/queue", () => ({ articleAudioStatus: mockAudio.status, enqueueAudio: mockAudio.enqueue }));
 
@@ -45,11 +49,13 @@ import {
   generateGlossaryAction,
   generateLessonAction,
   generateLexemesAction,
+  generateQuizAction,
   getStudyDataStatusAction,
   queueAudioAction,
   queueGlossaryAction,
   queueLessonAction,
   queueLexemesAction,
+  queueQuizAction,
 } from "@/lib/actions/study-data";
 import { AiGenerationError } from "@/lib/ai/gemini";
 
@@ -63,9 +69,11 @@ beforeEach(() => {
   mockFill.mockResolvedValue({ created: 6, remaining: 0 });
   mockStatus.mockResolvedValue({ hasGlossary: true });
   mockLesson.status.mockResolvedValue(LESSON);
+  mockQuiz.status.mockResolvedValue(QUIZ);
 });
 
 const LESSON = { hasLesson: false, stale: false, grammar: 0, phrases: 0, updatedAt: null };
+const QUIZ = { hasQuiz: true, stale: false, questions: 5, updatedAt: "2026-12-31T00:00:00.000Z" };
 
 describe("study data actions", () => {
   it("stop at the admin check before anything else", async () => {
@@ -147,13 +155,13 @@ describe("study data through Muse's queue", () => {
   it("add the queued jobs to the status, and nothing when the queue is off", async () => {
     expect(await getStudyDataStatusAction(ID)).toEqual({
       success: true,
-      data: { hasGlossary: true, lesson: LESSON, queue: { glossaryJobs: 1, glossaryClaimed: false, lexemeJobs: 2 }, audio: null },
+      data: { hasGlossary: true, lesson: LESSON, quiz: QUIZ, queue: { glossaryJobs: 1, glossaryClaimed: false, lexemeJobs: 2 }, audio: null },
     });
     mockQueue.enabled.mockReturnValue(false);
     mockQueue.status.mockClear();
     expect(await getStudyDataStatusAction(ID)).toEqual({
       success: true,
-      data: { hasGlossary: true, lesson: LESSON, queue: null, audio: null },
+      data: { hasGlossary: true, lesson: LESSON, quiz: QUIZ, queue: null, audio: null },
     });
     expect(mockQueue.status).not.toHaveBeenCalled();
   });
@@ -235,6 +243,56 @@ describe("lesson actions", () => {
     expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "ARTICLE_LESSON_QUEUED" }));
     mockQueue.lesson.mockResolvedValue({ status: "already_queued" });
     expect((await queueLessonAction(ID)).success).toBe(false);
+  });
+});
+
+describe("quiz actions", () => {
+  it("stop at the admin check", async () => {
+    mockRequireAdmin.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
+    await expect(generateQuizAction(ID)).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(queueQuizAction(ID)).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mockQuiz.build).not.toHaveBeenCalled();
+  });
+
+  it("refuse an id that is not an article id", async () => {
+    expect(await generateQuizAction("../x")).toEqual({ success: false, error: "Mã bài viết không hợp lệ." });
+    expect(mockQuiz.build).not.toHaveBeenCalled();
+  });
+
+  it("make the quiz now, record it and refresh the public pages", async () => {
+    mockQuiz.build.mockResolvedValue({ status: "saved", questions: 4, dropped: ["Question 5: x."] });
+    const result = await generateQuizAction(ID);
+    expect(result).toEqual({ success: true, data: { message: "Đã lưu 4 câu hỏi đọc hiểu. Bỏ 1 câu không hợp lệ." } });
+    expect(mockRateLimit).toHaveBeenCalledWith("ai-quiz:admin-1", 30, 3600);
+    expect(mockLogAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "ARTICLE_QUIZ_GENERATED", entityId: ID, details: { questions: 4, dropped: 1 } })
+    );
+    expect(mockRevalidate).toHaveBeenCalled();
+  });
+
+  it("say so when too few questions hold up, the AI failed, or the hourly limit is reached", async () => {
+    mockQuiz.build.mockResolvedValue({ status: "invalid", message: "x", dropped: [] });
+    expect((await generateQuizAction(ID)).error).toContain("chưa đủ 3 câu");
+    mockQuiz.build.mockRejectedValue(new AiGenerationError("Gemini đang quá tải.", "unavailable"));
+    expect(await generateQuizAction(ID)).toEqual({ success: false, error: "Gemini đang quá tải." });
+    mockRateLimit.mockResolvedValue({ success: false });
+    expect((await generateQuizAction(ID)).error).toContain("quá nhiều");
+    expect(mockLogAudit).not.toHaveBeenCalled();
+    expect(mockRevalidate).not.toHaveBeenCalled();
+  });
+
+  it("queue the quiz for Muse only when the queue is on, once at a time", async () => {
+    mockQueue.enabled.mockReturnValue(false);
+    expect((await queueQuizAction(ID)).success).toBe(false);
+    expect(mockQueue.quiz).not.toHaveBeenCalled();
+    mockQueue.enabled.mockReturnValue(true);
+    mockQueue.quiz.mockResolvedValue({ status: "queued" });
+    expect((await queueQuizAction(ID)).success).toBe(true);
+    expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "ARTICLE_QUIZ_QUEUED", entityId: ID }));
+    mockQueue.quiz.mockResolvedValue({ status: "already_queued" });
+    expect((await queueQuizAction(ID)).error).toContain("đang chờ Muse");
+    mockQueue.quiz.mockResolvedValue({ status: "not_found" });
+    expect((await queueQuizAction(ID)).error).toContain("Không tìm thấy");
   });
 });
 

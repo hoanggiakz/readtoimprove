@@ -44,6 +44,8 @@ import {
   lessonResponseSchema,
   saveLesson,
 } from "@/lib/lesson/service";
+import { QUIZ_SYSTEM, QUIZ_VERSION, quizOutputSchema } from "@/lib/quiz/plan";
+import { QUIZ_SCHEMA_NAME, QuizSaveAborted, findArticlesNeedingQuiz, quizJobInput, quizResponseSchema, saveQuiz } from "@/lib/quiz/service";
 
 /** How long a claim holds a job; a worker that has not answered by then loses it. */
 export const LEASE_MINUTES = 30;
@@ -56,27 +58,30 @@ const KEEP_FINISHED_DAYS = 14;
 /** Any number, the same in every call: only one claim fills the queue at a time. */
 const TOP_UP_LOCK_KEY = 0x41_49_4a_42; // "AIJB"
 
-export type WorkerJobKind = "glossary" | "lexeme" | "article" | "lesson";
-export const WORKER_JOB_KINDS = ["glossary", "lexeme", "article", "lesson"] as const satisfies readonly WorkerJobKind[];
+export type WorkerJobKind = "glossary" | "lexeme" | "article" | "lesson" | "quiz";
+export const WORKER_JOB_KINDS = ["glossary", "lexeme", "article", "lesson", "quiz"] as const satisfies readonly WorkerJobKind[];
 
 const KIND_NAME: Record<WorkerJobKind, AiJobKindName> = {
   glossary: "GLOSSARY",
   lexeme: "LEXEME",
   article: "ARTICLE",
   lesson: "LESSON",
+  quiz: "QUIZ",
 };
 const WORKER_KIND: Record<AiJobKindName, WorkerJobKind> = {
   GLOSSARY: "glossary",
   LEXEME: "lexeme",
   ARTICLE: "article",
   LESSON: "lesson",
+  QUIZ: "quiz",
 };
 /**
  * Claim order: an admin waits for an article; glossaries come before the
- * dictionary work made from them; a lesson (one per article, seen by readers)
- * before the long tail of dictionary entries. The claim's SQL follows it.
+ * dictionary work made from them; a lesson and a quiz (one per article, seen
+ * by readers) before the long tail of dictionary entries. The claim's SQL
+ * follows it.
  */
-const KIND_RANK: Record<AiJobKindName, number> = { ARTICLE: 0, GLOSSARY: 1, LESSON: 2, LEXEME: 3 };
+const KIND_RANK: Record<AiJobKindName, number> = { ARTICLE: 0, GLOSSARY: 1, LESSON: 2, QUIZ: 3, LEXEME: 4 };
 
 const glossaryPayloadSchema = z.object({
   articleId: z.string(),
@@ -92,6 +97,12 @@ const lessonPayloadSchema = z.object({
   articleId: z.string(),
   input: z.string(),
   /** LESSON_VERSION of the prompt the worker was handed, set at each claim; jobs claimed before it was kept count as 0. */
+  version: z.number().int().optional(),
+});
+const quizPayloadSchema = z.object({
+  articleId: z.string(),
+  input: z.string(),
+  /** QUIZ_VERSION of the prompt the worker was handed, set at each claim. */
   version: z.number().int().optional(),
 });
 const articlePayloadSchema = z.object({
@@ -112,6 +123,7 @@ type GlossaryPayload = z.infer<typeof glossaryPayloadSchema>;
 type LexemePayload = z.infer<typeof lexemePayloadSchema>;
 type ArticlePayload = z.infer<typeof articlePayloadSchema>;
 type LessonPayload = z.infer<typeof lessonPayloadSchema>;
+type QuizPayload = z.infer<typeof quizPayloadSchema>;
 
 /** What every job of a kind asks; the prompts are the ones Meta and Gemini get. */
 const TASKS = {
@@ -119,6 +131,7 @@ const TASKS = {
   LEXEME: { instructions: LEXEME_SYSTEM, schemaName: "lexeme_batch", responseSchema: lexemeResponseSchema },
   ARTICLE: { instructions: ARTICLE_SYSTEM, schemaName: "ai_article", responseSchema: toResponseSchema(aiArticleOutputSchema) },
   LESSON: { instructions: LESSON_SYSTEM, schemaName: LESSON_SCHEMA_NAME, responseSchema: lessonResponseSchema },
+  QUIZ: { instructions: QUIZ_SYSTEM, schemaName: QUIZ_SCHEMA_NAME, responseSchema: quizResponseSchema },
 } as const;
 
 /** One job as the worker receives it. */
@@ -135,7 +148,7 @@ export interface WorkerJob {
   /** The answer must be one JSON object that follows this JSON Schema. */
   responseSchema: Record<string, unknown>;
   schemaName: string;
-  /** Every one of these must get an entry: `word` for a glossary, `lemma` for the dictionary. Empty for an article and a lesson. */
+  /** Every one of these must get an entry: `word` for a glossary, `lemma` for the dictionary. Empty for an article, a lesson and a quiz. */
   expected: string[];
   resultPath: string;
   failPath: string;
@@ -160,6 +173,8 @@ function toWorkerJob(row: ClaimedRow): WorkerJob {
     ({ input, lemmas: expected } = lexemePayloadSchema.parse(row.payload));
   } else if (row.kind === "LESSON") {
     ({ input } = lessonPayloadSchema.parse(row.payload));
+  } else if (row.kind === "QUIZ") {
+    ({ input } = quizPayloadSchema.parse(row.payload));
   } else {
     ({ input } = articlePayloadSchema.parse(row.payload));
   }
@@ -314,6 +329,19 @@ async function topUpLessonJobs(tx: Tx, want: number): Promise<void> {
   }
 }
 
+/** Quiz jobs (comprehension questions) for published articles with none or an out-of-date one. */
+async function topUpQuizJobs(tx: Tx, want: number): Promise<void> {
+  const pending = await tx.aiJob.count({ where: { kind: "QUIZ", status: "PENDING" } });
+  if (pending >= want) return;
+  const articleIds = await findArticlesNeedingQuiz(want - pending, { skipQueued: true });
+  for (const articleId of articleIds) {
+    const input = await quizJobInput(articleId);
+    if (!input) continue;
+    const payload: QuizPayload = { articleId, input, version: QUIZ_VERSION };
+    await tx.aiJob.create({ data: { kind: "QUIZ", subjects: [articleId], payload } });
+  }
+}
+
 /**
  * Makes jobs from what the site is missing, until each asked kind has `want`
  * waiting. A claim that finds another one already doing this skips it.
@@ -326,6 +354,7 @@ async function topUp(kinds: AiJobKindName[], want: number): Promise<void> {
       // Glossaries first: they make words tappable, and dictionary work comes from them.
       if (kinds.includes("GLOSSARY")) await topUpGlossaryJobs(tx, want);
       if (kinds.includes("LESSON")) await topUpLessonJobs(tx, want);
+      if (kinds.includes("QUIZ")) await topUpQuizJobs(tx, want);
       if (kinds.includes("LEXEME")) await topUpLexemeJobs(tx, want);
     },
     { timeout: 30_000, maxWait: 10_000 }
@@ -356,7 +385,7 @@ export async function claimJobs({
       SELECT "id" FROM "AiJob"
       WHERE "status" = 'PENDING'
         AND "kind" IN (${Prisma.join(kindNames.map((k) => Prisma.sql`${k}::"AiJobKind"`))})
-      ORDER BY CASE "kind" WHEN 'ARTICLE' THEN 0 WHEN 'GLOSSARY' THEN 1 WHEN 'LESSON' THEN 2 ELSE 3 END, "createdAt"
+      ORDER BY CASE "kind" WHEN 'ARTICLE' THEN 0 WHEN 'GLOSSARY' THEN 1 WHEN 'LESSON' THEN 2 WHEN 'QUIZ' THEN 3 ELSE 4 END, "createdAt"
       LIMIT ${take}
       FOR UPDATE SKIP LOCKED
     )
@@ -365,9 +394,11 @@ export async function claimJobs({
         "leaseToken" = gen_random_uuid()::text,
         "leaseUntil" = ${NOW_UTC} + make_interval(mins => ${LEASE_MINUTES}),
         "attempts" = j."attempts" + 1,
-        -- The lesson prompt this claim hands out, so the answer is saved against it.
+        -- The lesson or quiz prompt this claim hands out, so the answer is saved against it.
         "payload" = CASE WHEN j."kind" = 'LESSON'
                          THEN jsonb_set(j."payload", '{version}', to_jsonb(${LESSON_VERSION}::int))
+                         WHEN j."kind" = 'QUIZ'
+                         THEN jsonb_set(j."payload", '{version}', to_jsonb(${QUIZ_VERSION}::int))
                          ELSE j."payload" END,
         "updatedAt" = ${NOW_UTC}
     FROM picked
@@ -446,6 +477,7 @@ export async function submitResult({
   // heldJob already hides audio jobs from this queue; this keeps them out of the dictionary path below.
   if (job.kind === "AUDIO") return { status: "not_found" };
   if (job.kind === "LESSON") return submitLesson(job, leaseToken, output, label, now);
+  if (job.kind === "QUIZ") return submitQuiz(job, leaseToken, output, label, now);
 
   let saved = 0;
   let missing: string[] = [];
@@ -616,6 +648,61 @@ async function submitLesson(job: AiJob, leaseToken: string, output: unknown, lab
   return { status: "done", saved: outcome.grammar + outcome.phrases, missing: outcome.dropped, discarded: false };
 }
 
+/**
+ * Saves a quiz against the article as it is now. The job is closed in the
+ * quiz's transaction, so two answers to one job cannot both be saved.
+ */
+async function submitQuiz(job: AiJob, leaseToken: string, output: unknown, label: string, now: Date): Promise<SubmitOutcome> {
+  const parsed = quizOutputSchema.safeParse(output);
+  if (!parsed.success) return { status: "invalid", issues: toIssues(parsed.error) };
+  const payload = quizPayloadSchema.parse(job.payload);
+  const close = (error: string | null) => ({
+    status: "DONE" as const,
+    leaseToken: null,
+    leaseUntil: null,
+    completedAt: now,
+    model: label,
+    error,
+  });
+
+  let outcome;
+  try {
+    outcome = await saveQuiz(payload.articleId, parsed.data, label, {
+      // A job asked with an older prompt is saved but stays out of date, so it is asked again.
+      version: payload.version ?? 0,
+      beforeSave: async (tx) => {
+        const { count } = await tx.aiJob.updateMany({
+          where: { id: job.id, leaseToken, status: "CLAIMED", leaseUntil: { gt: now } },
+          data: close(null),
+        });
+        if (count === 0) throw new QuizSaveAborted("The claim ran out or the job is no longer held.");
+      },
+    });
+  } catch (error) {
+    if (error instanceof QuizSaveAborted) return { status: "lease_lost" };
+    throw error;
+  }
+
+  if (outcome.status === "invalid") {
+    return {
+      status: "invalid",
+      issues: [
+        { path: "output.questions", message: outcome.message },
+        ...outcome.dropped.slice(0, 10).map((message) => ({ path: "output.questions", message })),
+      ],
+    };
+  }
+  if (outcome.status === "not_found") {
+    await prisma.aiJob.updateMany({
+      where: { id: job.id, leaseToken, status: "CLAIMED" },
+      data: close("Bài viết đã bị xoá; kết quả bị bỏ."),
+    });
+    return { status: "done", saved: 0, missing: [], discarded: true };
+  }
+  revalidatePublicContent();
+  return { status: "done", saved: outcome.questions, missing: outcome.dropped, discarded: false };
+}
+
 function toIssues(error: z.ZodError): ResultIssue[] {
   return error.issues.slice(0, 20).map((issue) => ({
     path: ["output", ...issue.path.map(String)].join("."),
@@ -658,7 +745,7 @@ export async function failJob({
 /** Jobs by kind and status, for the worker to see how much is left. Audio jobs are not the AI worker's and are left out. */
 export async function queueStats(): Promise<Record<WorkerJobKind, Record<string, number>>> {
   const rows = await prisma.aiJob.groupBy({ by: ["kind", "status"], _count: { _all: true } });
-  const stats: Record<WorkerJobKind, Record<string, number>> = { glossary: {}, lexeme: {}, article: {}, lesson: {} };
+  const stats: Record<WorkerJobKind, Record<string, number>> = { glossary: {}, lexeme: {}, article: {}, lesson: {}, quiz: {} };
   for (const row of rows) {
     if (row.kind === "AUDIO") continue;
     stats[WORKER_KIND[row.kind]][row.status.toLowerCase()] = row._count._all;
@@ -731,13 +818,31 @@ export async function enqueueLessonJob(articleId: string): Promise<LessonEnqueue
   });
 }
 
-/** Jobs still waiting or being written for one article: its glossary, its lesson, and dictionary entries of its words. */
+export type QuizEnqueueOutcome = { status: "queued" } | { status: "already_queued" } | { status: "not_found" };
+
+/** Queues the quiz of one article an admin asked for, published or not, even when it has one. */
+export async function enqueueQuizJob(articleId: string): Promise<QuizEnqueueOutcome> {
+  const input = await quizJobInput(articleId);
+  if (!input) return { status: "not_found" };
+  return withQueueLock(async (tx) => {
+    const open = await tx.aiJob.count({
+      where: { kind: "QUIZ", status: { in: ["PENDING", "CLAIMED"] }, subjects: { has: articleId } },
+    });
+    if (open > 0) return { status: "already_queued" };
+    const payload: QuizPayload = { articleId, input, version: QUIZ_VERSION };
+    await tx.aiJob.create({ data: { kind: "QUIZ", subjects: [articleId], payload } });
+    return { status: "queued" };
+  });
+}
+
+/** Jobs still waiting or being written for one article: its glossary, lesson and quiz, and dictionary entries of its words. */
 export interface ArticleQueueStatus {
   glossaryJobs: number;
   /** The worker is writing the glossary right now. */
   glossaryClaimed: boolean;
   lexemeJobs: number;
   lessonJobs: number;
+  quizJobs: number;
 }
 
 export async function articleQueueStatus(articleId: string): Promise<ArticleQueueStatus> {
@@ -745,7 +850,7 @@ export async function articleQueueStatus(articleId: string): Promise<ArticleQueu
     SELECT j."kind"::text AS kind, j."status"::text AS status, COUNT(*) AS n
     FROM "AiJob" j
     WHERE j."status" IN ('PENDING', 'CLAIMED')
-      AND ((j."kind" IN ('GLOSSARY', 'LESSON') AND ${articleId} = ANY(j."subjects"))
+      AND ((j."kind" IN ('GLOSSARY', 'LESSON', 'QUIZ') AND ${articleId} = ANY(j."subjects"))
         OR (j."kind" = 'LEXEME'
             AND j."subjects" && ARRAY(SELECT al."lemma" FROM "ArticleLemma" al WHERE al."articleId" = ${articleId})))
     GROUP BY 1, 2`;
@@ -756,6 +861,7 @@ export async function articleQueueStatus(articleId: string): Promise<ArticleQueu
     glossaryClaimed: count("GLOSSARY", "CLAIMED") > 0,
     lexemeJobs: count("LEXEME"),
     lessonJobs: count("LESSON"),
+    quizJobs: count("QUIZ"),
   };
 }
 

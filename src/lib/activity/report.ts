@@ -14,6 +14,8 @@ export const ACTIVITY_COUNTERS = [
   "dictationChecks",
   "dictationCorrect",
   "shadowingRecordings",
+  "quizAnswers",
+  "quizCorrect",
 ] as const;
 
 export type ActivityCounter = (typeof ACTIVITY_COUNTERS)[number];
@@ -59,6 +61,10 @@ export const activityReportSchema = z
   .refine((r) => (r.counts.dictationCorrect ?? 0) <= (r.counts.dictationChecks ?? 0), {
     message: "dictationCorrect cannot exceed dictationChecks",
     path: ["counts", "dictationCorrect"],
+  })
+  .refine((r) => (r.counts.quizCorrect ?? 0) <= (r.counts.quizAnswers ?? 0), {
+    message: "quizCorrect cannot exceed quizAnswers",
+    path: ["counts", "quizCorrect"],
   })
   .refine((r) => new Set(r.reading.map((x) => x.articleId)).size === r.reading.length, {
     message: "each article at most once",

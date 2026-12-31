@@ -140,10 +140,10 @@ export default async function AdminUserActivityPage({
         />
         <StatTile label="Đọc to" icon={Volume2} value={formatNumber(t.readAloudPlays)} sub="Lần bấm nghe" />
         <StatTile
-          label="Chính tả"
+          label="Chính tả & đọc hiểu"
           icon={Dumbbell}
-          value={formatNumber(t.dictationChecks)}
-          sub={`${formatNumber(t.dictationCorrect)} câu đúng hoàn toàn`}
+          value={formatNumber(t.dictationChecks + t.quizAnswers)}
+          sub={`Chính tả ${formatNumber(t.dictationCorrect)}/${formatNumber(t.dictationChecks)} · Đọc hiểu ${formatNumber(t.quizCorrect)}/${formatNumber(t.quizAnswers)} đúng`}
         />
         <StatTile
           label="Nhại & phát âm"
@@ -248,7 +248,7 @@ export default async function AdminUserActivityPage({
             <table className="w-full text-left text-xs">
               <thead className="border-y border-slate-800 bg-slate-900/60 text-slate-400">
                 <tr>
-                  {["Ngày", "Thời gian đọc", "Tra từ", "Trang từ", "Đọc to", "Chính tả", "Nhại", "Phát âm"].map((h, i) => (
+                  {["Ngày", "Thời gian đọc", "Tra từ", "Trang từ", "Đọc to", "Chính tả", "Đọc hiểu", "Nhại", "Phát âm"].map((h, i) => (
                     <th key={h} scope="col" className={`px-3 py-2 font-medium whitespace-nowrap ${i ? "text-right" : ""}`}>
                       {h}
                     </th>
@@ -270,6 +270,11 @@ export default async function AdminUserActivityPage({
                         {formatNumber(d.dictationCorrect)}/{formatNumber(d.dictationChecks)}
                       </Num>
                     </td>
+                    <td className="px-3 py-2 text-right">
+                      <Num value={d.quizAnswers}>
+                        {formatNumber(d.quizCorrect)}/{formatNumber(d.quizAnswers)}
+                      </Num>
+                    </td>
                     <td className="px-3 py-2 text-right"><Num value={d.shadowingRecordings} /></td>
                     <td className="px-3 py-2 text-right"><Num value={d.pronunciationChecks} /></td>
                   </tr>
@@ -279,7 +284,8 @@ export default async function AdminUserActivityPage({
           </div>
         )}
         <p className="border-t border-slate-800 px-5 py-3 text-[11px] text-slate-500">
-          Chính tả: câu đúng hoàn toàn / số câu đã kiểm tra. Ngày tính theo giờ Việt Nam.
+          Chính tả: câu đúng hoàn toàn / số câu đã kiểm tra. Đọc hiểu: câu đúng ngay lần chọn đầu / số câu đã làm. Ngày tính theo giờ
+          Việt Nam.
         </p>
       </section>
     </div>
