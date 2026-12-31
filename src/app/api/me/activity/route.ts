@@ -18,15 +18,20 @@ function error(status: number, code: string) {
 
 /**
  * The signed-in user's reading time and learning actions since the last
- * report (src/lib/activity/client.ts), added to their day. Only JSON from
- * this site is accepted, so another site cannot report on a user's behalf.
+ * report (src/lib/activity/client.ts), added to their day. The body is JSON,
+ * sent as application/json or, by a beacon, as text/plain from this site's
+ * own origin, so another site cannot report on a user's behalf.
  */
 export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== request.nextUrl.origin) return error(403, "FORBIDDEN_ORIGIN");
-  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return error(415, "JSON_REQUIRED");
-  }
+  const sameOrigin = origin === request.nextUrl.origin;
+  if (origin && !sameOrigin) return error(403, "FORBIDDEN_ORIGIN");
+  const type = request.headers.get("content-type")?.toLowerCase() ?? "";
+  // navigator.sendBeacon, used when the page closes, can only send text/plain. A
+  // form on another site can post text/plain too, so it counts only with this
+  // site's own Origin header (browsers add it to every POST).
+  const accepted = type.startsWith("application/json") || (type.startsWith("text/plain") && sameOrigin);
+  if (!accepted) return error(415, "JSON_REQUIRED");
 
   const session = await auth();
   if (!session?.user?.id) return error(401, "UNAUTHORIZED");

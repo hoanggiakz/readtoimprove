@@ -57,6 +57,18 @@ describe("POST /api/me/activity", () => {
     expect(mockRecord).not.toHaveBeenCalled();
   });
 
+  it("accepts a beacon's text/plain body from this site", async () => {
+    const res = await post(GOOD, { "content-type": "text/plain;charset=UTF-8", origin: "http://localhost" });
+    expect(res.status).toBe(204);
+    expect(mockRecord).toHaveBeenCalledWith("u1", GOOD);
+  });
+
+  it("refuses text/plain without this site's Origin, as a form on another site could send it", async () => {
+    expect((await post(GOOD, { "content-type": "text/plain" })).status).toBe(415);
+    expect((await post(GOOD, { "content-type": "text/plain", origin: "https://evil.example" })).status).toBe(403);
+    expect(mockRecord).not.toHaveBeenCalled();
+  });
+
   it("needs a session", async () => {
     mockAuth.mockResolvedValue(null);
     expect((await post(GOOD)).status).toBe(401);
